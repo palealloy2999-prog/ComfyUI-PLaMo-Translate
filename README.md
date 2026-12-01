@@ -1,6 +1,9 @@
 # ComfyUI-PLaMo-Translate
 
-PLaMo 3 Translateを使って、ComfyUI上でテキストを翻訳するカスタムノードです。
+PLaMo 3 Translateを使って、ComfyUI上でテキストを翻訳するComfyUI用カスタムノードです。
+
+<img width="818" height="413" alt="image" src="https://github.com/user-attachments/assets/a7430baf-0cc3-413e-943b-89743f223ee1" />
+
 
 ## インストール
 

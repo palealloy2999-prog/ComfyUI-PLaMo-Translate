@@ -39,7 +39,7 @@ function normalizeSavedInputs(graph, visited = new Set()) {
         const values = node.widgets_values;
         // Frontend 1.45 serializes presentation widgets as holes, but restores
         // only serializable widgets. Normalize before its input migration runs.
-        if (Array.isArray(values) && (values.length === 6 || values.length === 7)
+        if (Array.isArray(values) && (values.length >= 6 && values.length <= 8)
             && values[3] == null && values[4] == null && typeof values[5] === "string") {
             node.widgets_values = [...values.slice(0, 3), ...values.slice(5)];
         }

@@ -16,6 +16,8 @@ class PLaMoTranslate(io.ComfyNode):
                 io.String.Input("glossary", optional=True, force_input=True, tooltip="1行につき 原語,訳語"),
                 io.String.Input("context", optional=True, force_input=True, tooltip="翻訳用途や前後関係"),
                 io.Combo.Input("device", display_name="実行デバイス", options=["CUDA", "CPU"], default="CUDA", optional=True),
+                io.Int.Input("keep_alive", display_name="モデル保持時間 (ms)", default=0, min=0, max=2147483647, step=1000, optional=True,
+                             tooltip="翻訳終了後にモデルを保持する時間（ミリ秒）。0は即解放。再利用時は保持時間を更新します。"),
             ],
             outputs=[io.String.Output("text"), io.String.Output("translate_text")],
         )
@@ -25,6 +27,6 @@ class PLaMoTranslate(io.ComfyNode):
         return model_fingerprint(model) if text.strip() else "empty"
 
     @classmethod
-    def execute(cls, source_language, text, target_language, model, glossary=None, context=None, device="CUDA"):
-        result = translate(text, source_language, target_language, model, glossary, context, device=device)
+    def execute(cls, source_language, text, target_language, model, glossary=None, context=None, device="CUDA", keep_alive=0):
+        result = translate(text, source_language, target_language, model, glossary, context, device=device, keep_alive=keep_alive)
         return io.NodeOutput(text, result, ui={"translation": [result]})

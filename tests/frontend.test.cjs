@@ -35,7 +35,7 @@ async function fixture() {
     const node = {
         id: 2, type: "PalealloyPLaMoTranslate", comfyClass: "PalealloyPLaMoTranslate", size: [100, 100],
         inputs: [{ name: "glossary", link: 1 }],
-        widgets: ["source_language", "text", "target_language", "model", "device"].map((name, i) => ({ name, value: ["Auto", "source", "en", "model.gguf", "CUDA"][i] })),
+        widgets: ["source_language", "text", "target_language", "model", "device", "keep_alive"].map((name, i) => ({ name, value: ["Auto", "source", "en", "model.gguf", "CUDA", 0][i] })),
         getInputNode() { return source; }, setSize(size) { this.size = size; },
         addDOMWidget(name, type, element, options) { const w = { name, type, element, options }; this.widgets.push(w); return w; },
         addWidget(type, name, value, callback, options) { const w = { name, type, value, callback, options }; this.widgets.push(w); return w; },
@@ -44,7 +44,7 @@ async function fixture() {
     node.graph = graph;
     const output = () => ({
         "1": { class_type: source.type, inputs: { value: source.widgets[0].value } },
-        "2": { class_type: node.type, inputs: { text: node.widgets.find(w => w.name === "text").value, glossary: ["1", 0], source_language: "Auto", target_language: "en", model: node.widgets.find(w => w.name === "model").value, device: node.widgets.find(w => w.name === "device").value } },
+        "2": { class_type: node.type, inputs: { text: node.widgets.find(w => w.name === "text").value, glossary: ["1", 0], source_language: "Auto", target_language: "en", model: node.widgets.find(w => w.name === "model").value, device: node.widgets.find(w => w.name === "device").value, keep_alive: node.widgets.find(w => w.name === "keep_alive").value } },
         "3": { class_type: "ImageGeneration", inputs: { prompt: ["2", 1] } },
         "4": { class_type: "OtherOutput", inputs: {} },
     });
@@ -75,7 +75,7 @@ async function fixture() {
 
 test("manual translation submits only target and upstream; widgets preserve saved order", async () => {
     const f = await fixture();
-    assert.deepEqual(f.node.widgets.filter(w => w.serialize !== false).map(w => w.name), ["source_language", "text", "target_language", "model", "device"]);
+    assert.deepEqual(f.node.widgets.filter(w => w.serialize !== false).map(w => w.name), ["source_language", "text", "target_language", "model", "device", "keep_alive"]);
     assert.equal(f.result.readOnly, true);
     await f.button.callback();
     assert.equal(f.button.disabled, true);
@@ -103,8 +103,10 @@ test("upstream edit preserves previous translation and rejects late result", asy
 test("device selection is submitted and changing it rejects the old result", async () => {
     const f = await fixture();
     await f.complete("previous", "previous translation", f.output(), 50);
+    f.node.widgets.find(w => w.name === "keep_alive").value = 30000;
     await f.button.callback();
     assert.equal(f.queued[0].prompt.output["2"].inputs.device, "CUDA");
+    assert.equal(f.queued[0].prompt.output["2"].inputs.keep_alive, 30000);
     f.node.widgets.find(w => w.name === "device").value = "CPU";
     f.check();
     await f.complete("job-1", "old GPU result", f.queued[0].prompt.output);
@@ -240,7 +242,7 @@ test("multiple node displays remain independent", async () => {
 
 test("legacy frontend save and reload preserves all inputs across repeated cycles", async () => {
     let f = await fixture();
-    const expected = ["日本語 (ja)", " 前後の空白\n改行あり ", "英語 (en)", "plamo/chosen-model.safetensors", "CPU"];
+    const expected = ["日本語 (ja)", " 前後の空白\n改行あり ", "英語 (en)", "plamo/chosen-model.safetensors", "CPU", 30000];
     f.node.widgets.filter(w => w.serialize !== false).forEach((w, i) => { w.value = expected[i]; });
     f.result.value = "result must not consume a saved slot";
     for (let cycle = 0; cycle < 5; cycle++) {
@@ -261,7 +263,7 @@ test("previous sparse workflows restore model before frontend input migration", 
     f.extension.beforeConfigureGraph(data);
     f.extension.beforeConfigureGraph(data);
     legacyConfigure(f.node, saved);
-    assert.deepEqual(f.node.widgets.filter(w => w.serialize !== false).map(w => w.value), ["Auto", "original text", "en", "plamo/selected.gguf", "CPU"]);
+    assert.deepEqual(f.node.widgets.filter(w => w.serialize !== false).map(w => w.value), ["Auto", "original text", "en", "plamo/selected.gguf", "CPU", 0]);
     assert.equal(other.widgets_values.length, 7);
 });
 
@@ -272,6 +274,15 @@ test("workflow saved before device input retains model and default CUDA", async 
     legacyConfigure(f.node, saved);
     assert.equal(f.node.widgets.find(w => w.name === "model").value, "plamo/selected.gguf");
     assert.equal(f.node.widgets.find(w => w.name === "device").value, "CUDA");
+    assert.equal(f.node.widgets.find(w => w.name === "keep_alive").value, 0);
+});
+
+test("sparse workflow restores keep_alive without moving model or device", async () => {
+    const f = await fixture();
+    const data = { type: f.node.type, widgets_values: ["Auto", "text", "en", null, null, "model.gguf", "CPU", 60000] };
+    f.extension.beforeConfigureGraph({ nodes: [data] });
+    legacyConfigure(f.node, data);
+    assert.deepEqual(legacySerialize(f.node).widgets_values, ["Auto", "text", "en", "model.gguf", "CPU", 60000]);
 });
 
 test("modern compact and named widget values are left unchanged", async () => {

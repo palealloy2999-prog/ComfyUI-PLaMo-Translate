@@ -1,3 +1,4 @@
+import atexit
 import os
 from pathlib import Path, PureWindowsPath
 import re
@@ -6,6 +7,7 @@ import threading
 
 import folder_paths
 from comfy import model_management
+from .model_cache import ModelCache
 
 
 LANGUAGES = {
@@ -26,7 +28,9 @@ LANGUAGES = {
 LANGUAGE_OPTIONS = [f"{label} ({code})" for code, label in LANGUAGES.items()]
 STOP = ("<|plamo:tag|>", "<|plamo:bos|>")
 CONTROL = re.compile(r"(<\|plamo:[^|\s]{0,64}\|>)")
-INFERENCE_LOCK = threading.Lock()
+INFERENCE_LOCK = threading.RLock()
+MODEL_CACHE = ModelCache(INFERENCE_LOCK)
+atexit.register(MODEL_CACHE.clear)
 CONTEXT_LIMIT = 8192
 
 
@@ -187,15 +191,24 @@ def generation_budget(size, limit):
     return min(4096, limit - size)
 
 
-def translate_gguf(path, parts, device="CUDA"):
+def retained_model_key(path, device, keep_alive):
+    if not keep_alive:
+        return None
+    identifier = Path(path).relative_to(Path(folder_paths.models_dir) / "LLM").as_posix()
+    return (str(Path(path).resolve()), str(device), model_fingerprint(identifier))
+
+
+def translate_gguf(path, parts, device="CUDA", keep_alive=0):
     try:
         from llama_cpp import Llama, llama_supports_gpu_offload
     except ImportError as error:
         raise RuntimeError("GGUFにはPLaMo 3対応の llama-cpp-python が必要です。READMEを確認してください。") from error
     if device == "CUDA" and not llama_supports_gpu_offload():
         raise RuntimeError("GGUFのGPU実行には対応するGPUとCUDA等の対応ビルドが必要です。CPUを選ぶかREADMEを確認してください。")
-    model = Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=-1 if device == "CUDA" else 0, offload_kqv=device == "CUDA", verbose=False)
-    try:
+    key = retained_model_key(path, device, keep_alive)
+    def load():
+        return Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=-1 if device == "CUDA" else 0, offload_kqv=device == "CUDA", verbose=False)
+    with MODEL_CACHE.use(key, load, lambda model: model.close(), keep_alive) as model:
         architecture = model.metadata.get("general.architecture", "")
         if architecture != "plamo3":
             raise ValueError("PLaMo 3アーキテクチャのGGUFを選択してください。")
@@ -206,11 +219,9 @@ def translate_gguf(path, parts, device="CUDA"):
         if choice["finish_reason"] == "length":
             raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
         return choice["text"]
-    finally:
-        model.close()
 
 
-def translate_safetensors(path, parts, device="CUDA"):
+def translate_safetensors(path, parts, device="CUDA", keep_alive=0):
     try:
         import torch
         from transformers import StoppingCriteriaList
@@ -224,8 +235,8 @@ def translate_safetensors(path, parts, device="CUDA"):
     else:
         target = torch.device("cpu")
     check_interrupt()
-    model, tokenizer = load_model(path, device=target)
-    try:
+    key = retained_model_key(path, target, keep_alive)
+    with MODEL_CACHE.use(key, lambda: load_model(path, device=target), lambda resource: None, keep_alive) as (model, tokenizer):
         model.to(target)
         tokens = encode_segments(parts, lambda s, special: tokenizer.encode(s, add_special_tokens=False), tokenizer.bos_token_id)
         limit = min(CONTEXT_LIMIT, model.config.max_position_embeddings, 32768)
@@ -241,18 +252,22 @@ def translate_safetensors(path, parts, device="CUDA"):
         if not generated or generated[-1] not in stop_ids:
             raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
         return tokenizer.decode(generated[:-1], skip_special_tokens=True)
-    finally:
-        del model, tokenizer
 
 
-def translate(text, source_language, target_language, model, glossary=None, context=None, device="CUDA"):
+def translate(text, source_language, target_language, model, glossary=None, context=None, device="CUDA", keep_alive=0):
+    if type(keep_alive) is not int or not 0 <= keep_alive <= 2147483647:
+        raise ValueError("keep_alive must be an integer between 0 and 2147483647 milliseconds")
     if not text.strip():
         return ""
     if device not in ("CUDA", "CPU"):
         raise ValueError("device must be CUDA or CPU")
     parts = prompt_segments(text, source_language, target_language, glossary, context)
     with INFERENCE_LOCK:
-        path = model_path(model)
-        if path.is_file() and path.suffix.lower() == ".gguf":
-            return translate_gguf(path, parts, device)
-        return translate_safetensors(path, parts, device)
+        try:
+            path = model_path(model)
+            if path.is_file() and path.suffix.lower() == ".gguf":
+                return translate_gguf(path, parts, device, keep_alive)
+            return translate_safetensors(path, parts, device, keep_alive)
+        except BaseException:
+            MODEL_CACHE.clear()
+            raise

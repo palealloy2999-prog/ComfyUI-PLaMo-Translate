@@ -56,6 +56,7 @@ class TranslationTests(unittest.TestCase):
         self.paths.start()
 
     def tearDown(self):
+        t.MODEL_CACHE.clear()
         self.paths.stop()
         self.temp.cleanup()
 
@@ -65,12 +66,14 @@ class TranslationTests(unittest.TestCase):
         node.VALIDATE_CLASS()
         schema = node.define_schema()
         self.assertTrue(schema.is_output_node)
-        self.assertEqual([x.id for x in schema.inputs], ["source_language", "text", "target_language", "model", "glossary", "context", "device"])
-        self.assertEqual(schema.inputs[-1].default, "CUDA")
+        self.assertEqual([x.id for x in schema.inputs], ["source_language", "text", "target_language", "model", "glossary", "context", "device", "keep_alive"])
+        self.assertEqual(schema.inputs[-2].default, "CUDA")
+        self.assertEqual(schema.inputs[-1].id, "keep_alive")
+        self.assertEqual(schema.inputs[-1].default, 0)
         self.assertEqual([x.id for x in schema.outputs], ["text", "translate_text"])
         self.assertEqual(len(t.LANGUAGES), 53)
         self.assertTrue(schema.inputs[-1].optional)
-        self.assertTrue(schema.inputs[-2].force_input)
+        self.assertTrue(schema.inputs[-3].force_input)
 
     def test_empty_never_loads_model_and_preserves_text(self):
         original = " \n\t "
@@ -84,7 +87,7 @@ class TranslationTests(unittest.TestCase):
         with patch.object(sys.modules[spec.name + ".nodes"], "translate", return_value="Translation") as infer:
             result = node.execute("Auto", text, "英語 (en)", "sub/model.gguf", "会議,meeting", "context")
         self.assertEqual(result.result, (text, "Translation"))
-        infer.assert_called_once_with(text, "Auto", "英語 (en)", "sub/model.gguf", "会議,meeting", "context", device="CUDA")
+        infer.assert_called_once_with(text, "Auto", "英語 (en)", "sub/model.gguf", "会議,meeting", "context", device="CUDA", keep_alive=0)
 
     def test_glossary_first_separator_and_errors(self):
         self.assertEqual(t.parse_glossary("\n 原語 , 訳語,more \n"), [("原語", "訳語,more")])
@@ -350,6 +353,54 @@ class TranslationTests(unittest.TestCase):
     def test_missing_dependency_is_specific(self):
         with patch.dict(sys.modules, {"llama_cpp": None}), self.assertRaisesRegex(RuntimeError, "llama-cpp-python"):
             t.translate("hello", "Auto", "en", "sub/model.gguf")
+
+    def test_gguf_keep_alive_reuses_replaces_and_releases(self):
+        from unittest.mock import Mock
+        def make_model(**kwargs):
+            return Mock(metadata={"general.architecture": "plamo3"},
+                        tokenize=lambda data, **kw: list(data), token_bos=lambda: 1,
+                        create_completion=Mock(return_value={"choices": [{"text": "translated", "finish_reason": "stop"}]}))
+        factory = Mock(side_effect=make_model)
+        module = types.SimpleNamespace(Llama=factory, llama_supports_gpu_offload=lambda: True)
+        with patch.dict(sys.modules, {"llama_cpp": module}):
+            for text in ("hello", "another sentence"):
+                self.assertEqual(t.translate(text, "en", "ja", "sub/model.gguf", device="CPU", keep_alive=30000), "translated")
+            self.assertEqual(factory.call_count, 1)
+            first = t.MODEL_CACHE.resource
+            first.close.assert_not_called()
+            self.file.write_bytes(b"GGUFchanged")
+            t.translate("hello", "en", "ja", "sub/model.gguf", device="CPU", keep_alive=30000)
+            first.close.assert_called_once()
+            self.assertEqual(factory.call_count, 2)
+            retained = t.MODEL_CACHE.resource
+            retained.create_completion.side_effect = RuntimeError("failed")
+            with self.assertRaisesRegex(RuntimeError, "failed"):
+                t.translate("hello", "en", "ja", "sub/model.gguf", device="CPU", keep_alive=30000)
+            retained.close.assert_called_once()
+            self.assertIsNone(t.MODEL_CACHE.resource)
+
+    def test_safetensors_keep_alive_reuses_model_and_tokenizer(self):
+        import torch
+        from unittest.mock import Mock
+        tokenizer = Mock(bos_token_id=1, pad_token_id=3)
+        tokenizer.encode.side_effect = lambda s, **kw: list(s.encode("utf-8"))
+        tokenizer.convert_tokens_to_ids.return_value = 16
+        tokenizer.decode.return_value = "translated"
+        model = Mock(device=torch.device("cpu"), config=types.SimpleNamespace(max_position_embeddings=32768))
+        model.generate.side_effect = lambda **kw: torch.cat([kw["input_ids"], torch.tensor([[100, 16]])], dim=1)
+        with patch.object(loader, "load_model", return_value=(model, tokenizer)) as load:
+            for text in ("hello", "another sentence"):
+                self.assertEqual(t.translate_safetensors(self.file, t.prompt_segments(text, "en", "ja"), "CPU", 30000), "translated")
+            load.assert_called_once()
+            self.assertEqual(model.generate.call_count, 2)
+            self.assertIs(t.MODEL_CACHE.resource[0], model)
+            t.MODEL_CACHE.clear()
+            self.assertIsNone(t.MODEL_CACHE.resource)
+
+    def test_keep_alive_validation(self):
+        for value in (-1, 1.5, True, "30000", 2147483648):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                t.translate("hello", "en", "ja", "sub/model.gguf", keep_alive=value)
 
 
 if __name__ == "__main__":

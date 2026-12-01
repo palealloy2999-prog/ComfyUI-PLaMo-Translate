@@ -40,7 +40,7 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 2. 原文・入力言語・翻訳先言語・モデル・実行デバイスを指定します。デバイスの既定値はCUDAです。
 3. **翻訳** ボタン、または通常のQueueで実行します。
 
-翻訳結果はノード内に表示され、`transrate_text` から出力されます。`text` は原文の出力です。
+翻訳結果はノード内に表示され、`translate_text` から出力されます。`text` は原文の出力です。
 
 必要に応じてSTRINGノードから `context` に文脈、`glossary` に用語集を接続します。用語集は1行に `原語,訳語` で入力します。
 

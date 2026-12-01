@@ -17,7 +17,7 @@ class PLaMoTranslate(io.ComfyNode):
                 io.String.Input("context", optional=True, force_input=True, tooltip="翻訳用途や前後関係"),
                 io.Combo.Input("device", display_name="実行デバイス", options=["CUDA", "CPU"], default="CUDA", optional=True),
             ],
-            outputs=[io.String.Output("text"), io.String.Output("transrate_text")],
+            outputs=[io.String.Output("text"), io.String.Output("translate_text")],
         )
 
     @classmethod

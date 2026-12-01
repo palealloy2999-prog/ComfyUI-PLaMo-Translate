@@ -67,7 +67,7 @@ class TranslationTests(unittest.TestCase):
         self.assertTrue(schema.is_output_node)
         self.assertEqual([x.id for x in schema.inputs], ["source_language", "text", "target_language", "model", "glossary", "context", "device"])
         self.assertEqual(schema.inputs[-1].default, "CUDA")
-        self.assertEqual([x.id for x in schema.outputs], ["text", "transrate_text"])
+        self.assertEqual([x.id for x in schema.outputs], ["text", "translate_text"])
         self.assertEqual(len(t.LANGUAGES), 53)
         self.assertTrue(schema.inputs[-1].optional)
         self.assertTrue(schema.inputs[-2].force_input)

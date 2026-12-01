@@ -1,3 +1,4 @@
 transformers>=4.57.1,<6
-numba>=0.61
+tokenizers>=0.22
 safetensors>=0.4.3
+comfy-kitchen>=0.2.41

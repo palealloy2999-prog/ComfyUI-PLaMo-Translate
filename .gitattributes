@@ -1,0 +1,4 @@
+# These pinned upstream files must retain their verified bytes on checkout.
+plamo_support/modeling_plamo.py -text
+plamo_support/tokenization_plamo.py -text
+plamo_support/tokenizer.jsonl -text

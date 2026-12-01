@@ -1,22 +1,12 @@
-import hashlib
-import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
 import threading
 
 import folder_paths
+from comfy import model_management
 
 
-REVISION = "c5a33c561bc6a4fbac38c3460bbb384e15c0b231"
-OFFICIAL_FILES = {
-    "config.json": "b825929ff52a9b94f911df21622cde1a2edf0a71c0710ab06b0dc60c83cacbd0",
-    "modeling_plamo.py": "498ff5f52b565315325ffff29b6c5e628a55156a4df5cd2bacb48a9c8697f32b",
-    "tokenization_plamo.py": "68b769d516541603857ce9d2813e48193efe41abb64c1091311b973d491724d9",
-    "tokenizer_config.json": "5468ed5c68b5cf4cf971bcb34be6bfbfd749fe30cc5bc65ace5835ae3bff65b3",
-    "generation_config.json": "0410d30499cd9db0a83ecbd59a2811b1c4f63f7c9412126a43e8d2b96ec44a85",
-    "special_tokens_map.json": "1004b03ad5c184693765d25d8d682e831727b43b84e321fc9dc14d9ef3d1466a",
-}
 LANGUAGES = {
     "ja": "日本語", "en": "英語", "zh-hans": "中国語（簡体字）", "zh-hant": "中国語（繁体字）",
     "ko": "韓国語", "ar": "アラビア語", "az": "アゼルバイジャン語", "be": "ベラルーシ語",
@@ -37,6 +27,11 @@ STOP = ("<|plamo:tag|>", "<|plamo:bos|>")
 CONTROL = re.compile(r"(<\|plamo:[^|\s]{0,64}\|>)")
 INFERENCE_LOCK = threading.Lock()
 CONTEXT_LIMIT = 8192
+
+
+def check_interrupt(*args, **kwargs):
+    model_management.throw_exception_if_processing_interrupted()
+    return False
 
 
 def language_code(value, auto=False):
@@ -72,8 +67,8 @@ def model_path(identifier):
         inspect_weights(path)
         return path
     if path.is_dir():
-        from .safetensors_loader import inspect_weights
-        inspect_weights(contained(root, path / "model.safetensors"))
+        from .safetensors_loader import inspect_checkpoint
+        inspect_checkpoint(path, root)
         return path
     raise ValueError("公式GGUFまたはSafetensorsモデル一式を選択してください。")
 
@@ -85,8 +80,15 @@ def list_models():
         for directory, dirs, files in os.walk(root, followlinks=False):
             # os.walk on Windows can enter junctions even with followlinks=False.
             dirs[:] = [d for d in dirs if not (Path(directory) / d).is_junction() and not (Path(directory) / d).is_symlink()]
-            folder_model = "config.json" in files and "model.safetensors" in files
-            candidates = [Path(directory) / name for name in files if name.lower().endswith((".gguf", ".safetensors")) and not (folder_model and name == "model.safetensors")]
+            folder_model = "model.safetensors.index.json" in files or ("config.json" in files and "model.safetensors" in files)
+            excluded = set()
+            if folder_model:
+                from .safetensors_loader import checkpoint_files
+                try:
+                    excluded = set(checkpoint_files(Path(directory), root))
+                except (ValueError, OSError):
+                    pass
+            candidates = [Path(directory) / name for name in files if name.lower().endswith((".gguf", ".safetensors")) and (Path(directory) / name).resolve() not in excluded]
             if folder_model:
                 candidates.append(Path(directory))
             for path in candidates:
@@ -101,11 +103,20 @@ def list_models():
 
 def model_fingerprint(identifier):
     path = model_path(identifier)
-    paths = [path] if path.is_file() else sorted(p for p in path.rglob("*") if p.is_file())
-    config = contained(Path(folder_paths.models_dir) / "LLM", path.parent / "config.json")
-    if path.is_file() and path.suffix.lower() == ".safetensors" and config.is_file():
-        paths.append(config)
-    return [(str(p.relative_to(path.parent)), p.stat().st_size, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in paths]
+    root = Path(folder_paths.models_dir) / "LLM"
+    if path.is_dir():
+        from .safetensors_loader import checkpoint_files
+        paths = checkpoint_files(path, root)
+        index = contained(root, path / "model.safetensors.index.json")
+        if index.is_file():
+            paths.append(index)
+    else:
+        paths = [path]
+    if path.is_dir() or path.suffix.lower() == ".safetensors":
+        config = contained(root, (path if path.is_dir() else path.parent) / "config.json")
+        if config.is_file():
+            paths.append(config)
+    return [(str(p), p.stat().st_size, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in paths]
 
 
 def parse_glossary(value):
@@ -113,10 +124,10 @@ def parse_glossary(value):
     for number, line in enumerate((value or "").splitlines(), 1):
         if not line.strip():
             continue
-        source, separator, target = line.partition("=>")
+        source, separator, target = line.partition(",")
         source, target = source.strip(), target.strip()
         if not separator or not source or not target:
-            raise ValueError(f"用語集の{number}行目: 原語 => 訳語 の形式で入力してください。")
+            raise ValueError(f"用語集の{number}行目: 原語,訳語 の形式で入力してください。")
         if source in seen:
             raise ValueError(f"用語集の{number}行目: 原語「{source}」が重複しています。")
         seen.add(source)
@@ -164,19 +175,21 @@ def generation_budget(size, limit):
     return min(4096, limit - size)
 
 
-def translate_gguf(path, parts):
+def translate_gguf(path, parts, device="GPU"):
     try:
-        from llama_cpp import Llama
+        from llama_cpp import Llama, llama_supports_gpu_offload
     except ImportError as error:
         raise RuntimeError("GGUFにはPLaMo 3対応の llama-cpp-python が必要です。READMEを確認してください。") from error
-    model = Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=0, verbose=False)
+    if device == "GPU" and not llama_supports_gpu_offload():
+        raise RuntimeError("GGUFのGPU実行には対応するGPUとCUDA等の対応ビルドが必要です。CPUを選ぶかREADMEを確認してください。")
+    model = Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=-1 if device == "GPU" else 0, offload_kqv=device == "GPU", verbose=False)
     try:
         architecture = model.metadata.get("general.architecture", "")
         if architecture != "plamo3":
             raise ValueError("PLaMo 3アーキテクチャのGGUFを選択してください。")
         tokens = encode_segments(parts, lambda s, special: model.tokenize(s.encode("utf-8"), add_bos=False, special=special), model.token_bos())
         limit = min(CONTEXT_LIMIT, int(model.metadata.get(f"{architecture}.context_length", CONTEXT_LIMIT)), 32768)
-        result = model.create_completion(prompt=tokens, max_tokens=generation_budget(len(tokens), limit), temperature=0, stop=list(STOP))
+        result = model.create_completion(prompt=tokens, max_tokens=generation_budget(len(tokens), limit), temperature=0, stop=list(STOP), stopping_criteria=check_interrupt)
         choice = result["choices"][0]
         if choice["finish_reason"] == "length":
             raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
@@ -185,20 +198,33 @@ def translate_gguf(path, parts):
         model.close()
 
 
-def translate_safetensors(path, parts):
+def translate_safetensors(path, parts, device="GPU"):
     try:
         import torch
+        from transformers import StoppingCriteriaList
         from .safetensors_loader import load_model
     except ImportError as error:
-        raise RuntimeError("Safetensorsには Transformers と numba が必要です。READMEを確認してください。") from error
-    model, tokenizer = load_model(path)
+        raise RuntimeError("Safetensorsには Transformers と tokenizers が必要です。READMEを確認してください。") from error
+    if device == "GPU":
+        target = model_management.get_torch_device()
+        if target.type == "cpu":
+            raise RuntimeError("GPUを使用できません。CPUを選ぶかComfyUIの起動設定を確認してください。")
+    else:
+        target = torch.device("cpu")
+    check_interrupt()
+    model, tokenizer = load_model(path, device=target)
     try:
+        model.to(target)
         tokens = encode_segments(parts, lambda s, special: tokenizer.encode(s, add_special_tokens=False), tokenizer.bos_token_id)
         limit = min(CONTEXT_LIMIT, model.config.max_position_embeddings, 32768)
         count = generation_budget(len(tokens), limit)
         inputs = torch.tensor([tokens], dtype=torch.long, device=model.device)
         stop_ids = [tokenizer.convert_tokens_to_ids(token) for token in STOP]
-        output = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs), do_sample=False, max_new_tokens=count, eos_token_id=stop_ids, pad_token_id=tokenizer.pad_token_id)
+        if target.type == "cuda" and model.plamo_native_decode:
+            from .generation import generate
+            output = generate(model, inputs, count, stop_ids)
+        else:
+            output = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs), do_sample=False, max_new_tokens=count, eos_token_id=stop_ids, pad_token_id=tokenizer.pad_token_id, stopping_criteria=StoppingCriteriaList([check_interrupt]))
         generated = output[0, len(tokens):].tolist()
         if not generated or generated[-1] not in stop_ids:
             raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
@@ -207,12 +233,14 @@ def translate_safetensors(path, parts):
         del model, tokenizer
 
 
-def translate(text, source_language, target_language, model, glossary=None, context=None):
+def translate(text, source_language, target_language, model, glossary=None, context=None, device="GPU"):
     if not text.strip():
         return ""
+    if device not in ("GPU", "CPU"):
+        raise ValueError("実行デバイスはGPUまたはCPUを選択してください。")
     parts = prompt_segments(text, source_language, target_language, glossary, context)
     with INFERENCE_LOCK:
         path = model_path(model)
         if path.is_file() and path.suffix.lower() == ".gguf":
-            return translate_gguf(path, parts)
-        return translate_safetensors(path, parts)
+            return translate_gguf(path, parts, device)
+        return translate_safetensors(path, parts, device)

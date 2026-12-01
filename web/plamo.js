@@ -30,6 +30,22 @@ function canonical(value) {
 
 const signature = value => JSON.stringify(canonical(value));
 
+function normalizeSavedInputs(graph, visited = new Set()) {
+    if (!graph || visited.has(graph)) return;
+    visited.add(graph);
+    for (const node of graph.nodes ?? []) {
+        if (node.type !== NODE_ID) continue;
+        const values = node.widgets_values;
+        // Frontend 1.45 serializes presentation widgets as holes, but restores
+        // only serializable widgets. Normalize before its input migration runs.
+        if (Array.isArray(values) && (values.length === 6 || values.length === 7)
+            && values[3] == null && values[4] == null && typeof values[5] === "string") {
+            node.widgets_values = [...values.slice(0, 3), ...values.slice(5)];
+        }
+    }
+    for (const subgraph of graph.definitions?.subgraphs ?? []) normalizeSavedInputs(subgraph, visited);
+}
+
 function executionNodes(graph, prefix = "", result = new Map()) {
     for (const node of graph?._nodes ?? []) {
         const id = prefix + node.id;
@@ -46,17 +62,12 @@ function dependencyStamp(node, seen = new Set()) {
         (node.inputs ?? []).map((input, index) => [input.name, input.link, dependencyStamp(node.getInputNode?.(index), seen)])];
 }
 
-function invalidate(state) {
-    state.generation++;
-    state.result.value = "";
-}
-
 function checkChanges() {
     for (const [node, state] of states) {
         const stamp = signature(dependencyStamp(node));
         if (stamp !== state.stamp) {
             state.stamp = stamp;
-            invalidate(state);
+            state.generation++;
         }
     }
 }
@@ -124,7 +135,6 @@ async function run(node, state) {
     state.pending = "submitting";
     state.button.name = "翻訳中…";
     state.button.disabled = true;
-    state.result.value = "";
     const generation = state.generation;
     try {
         const prompt = await app.graphToPrompt(root);
@@ -159,6 +169,9 @@ async function run(node, state) {
 
 app.registerExtension({
     name: "palealloy.PLaMoTranslate",
+    beforeConfigureGraph(data) {
+        normalizeSavedInputs(data);
+    },
     nodeCreated(node) {
         if (node.comfyClass !== NODE_ID) return;
         const result = document.createElement("textarea");
@@ -175,6 +188,16 @@ app.registerExtension({
         const modelIndex = widgets.findIndex(w => w.name === "model");
         widgets.splice(modelIndex, 0, state.button, display);
         node.widgets = widgets;
+        const serialize = node.onSerialize;
+        node.onSerialize = function (data, ...args) {
+            const result = serialize?.call(this, data, ...args);
+            const saved = data.widgets_values;
+            const count = this.widgets.filter(widget => widget.serialize !== false).length;
+            if (Array.isArray(saved) && saved.length > count) {
+                data.widgets_values = saved.filter((_, index) => this.widgets[index]?.serialize !== false);
+            }
+            return result;
+        };
         states.set(node, state);
         state.stamp = signature(dependencyStamp(node));
         node.setSize([Math.max(node.size[0], 400), Math.max(node.size[1], 400)]);

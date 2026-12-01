@@ -66,7 +66,7 @@ class TranslationTests(unittest.TestCase):
         schema = node.define_schema()
         self.assertTrue(schema.is_output_node)
         self.assertEqual([x.id for x in schema.inputs], ["source_language", "text", "target_language", "model", "glossary", "context", "device"])
-        self.assertEqual(schema.inputs[-1].default, "GPU")
+        self.assertEqual(schema.inputs[-1].default, "CUDA")
         self.assertEqual([x.id for x in schema.outputs], ["text", "transrate_text"])
         self.assertEqual(len(t.LANGUAGES), 53)
         self.assertTrue(schema.inputs[-1].optional)
@@ -84,7 +84,7 @@ class TranslationTests(unittest.TestCase):
         with patch.object(sys.modules[spec.name + ".nodes"], "translate", return_value="Translation") as infer:
             result = node.execute("Auto", text, "英語 (en)", "sub/model.gguf", "会議,meeting", "context")
         self.assertEqual(result.result, (text, "Translation"))
-        infer.assert_called_once_with(text, "Auto", "英語 (en)", "sub/model.gguf", "会議,meeting", "context", device="GPU")
+        infer.assert_called_once_with(text, "Auto", "英語 (en)", "sub/model.gguf", "会議,meeting", "context", device="CUDA")
 
     def test_glossary_first_separator_and_errors(self):
         self.assertEqual(t.parse_glossary("\n 原語 , 訳語,more \n"), [("原語", "訳語,more")])

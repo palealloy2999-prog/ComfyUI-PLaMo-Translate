@@ -37,7 +37,7 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 ## 使い方
 
 1. `text/translation` → **PLaMo Translate** を追加します。
-2. 原文・入力言語・翻訳先言語・モデル・実行デバイスを指定します。デバイスの既定値はGPUです。
+2. 原文・入力言語・翻訳先言語・モデル・実行デバイスを指定します。デバイスの既定値はCUDAです。
 3. **翻訳** ボタン、または通常のQueueで実行します。
 
 翻訳結果はノード内に表示され、`transrate_text` から出力されます。`text` は原文の出力です。

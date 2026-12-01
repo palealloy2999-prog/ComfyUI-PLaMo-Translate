@@ -34,7 +34,7 @@ async function fixture() {
     const node = {
         id: 2, type: "PalealloyPLaMoTranslate", comfyClass: "PalealloyPLaMoTranslate", size: [100, 100],
         inputs: [{ name: "glossary", link: 1 }],
-        widgets: ["source_language", "text", "target_language", "model", "device"].map((name, i) => ({ name, value: ["Auto", "source", "en", "model.gguf", "GPU"][i] })),
+        widgets: ["source_language", "text", "target_language", "model", "device"].map((name, i) => ({ name, value: ["Auto", "source", "en", "model.gguf", "CUDA"][i] })),
         getInputNode() { return source; }, setSize(size) { this.size = size; },
         addDOMWidget(name, type, element, options) { const w = { name, type, element, options }; this.widgets.push(w); return w; },
         addWidget(type, name, value, callback, options) { const w = { name, type, value, callback, options }; this.widgets.push(w); return w; },
@@ -103,7 +103,7 @@ test("device selection is submitted and changing it rejects the old result", asy
     const f = await fixture();
     await f.complete("previous", "previous translation", f.output(), 50);
     await f.button.callback();
-    assert.equal(f.queued[0].prompt.output["2"].inputs.device, "GPU");
+    assert.equal(f.queued[0].prompt.output["2"].inputs.device, "CUDA");
     f.node.widgets.find(w => w.name === "device").value = "CPU";
     f.check();
     await f.complete("job-1", "old GPU result", f.queued[0].prompt.output);
@@ -198,13 +198,13 @@ test("previous sparse workflows restore model before frontend input migration", 
     assert.equal(other.widgets_values.length, 7);
 });
 
-test("workflow saved before device input retains model and default GPU", async () => {
+test("workflow saved before device input retains model and default CUDA", async () => {
     const f = await fixture();
     const saved = { type: f.node.type, widgets_values: ["Auto", "text", "en", null, null, "plamo/selected.gguf"] };
     f.extension.beforeConfigureGraph({ nodes: [saved] });
     legacyConfigure(f.node, saved);
     assert.equal(f.node.widgets.find(w => w.name === "model").value, "plamo/selected.gguf");
-    assert.equal(f.node.widgets.find(w => w.name === "device").value, "GPU");
+    assert.equal(f.node.widgets.find(w => w.name === "device").value, "CUDA");
 });
 
 test("modern compact and named widget values are left unchanged", async () => {

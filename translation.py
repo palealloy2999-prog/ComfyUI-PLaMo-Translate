@@ -175,14 +175,14 @@ def generation_budget(size, limit):
     return min(4096, limit - size)
 
 
-def translate_gguf(path, parts, device="GPU"):
+def translate_gguf(path, parts, device="CUDA"):
     try:
         from llama_cpp import Llama, llama_supports_gpu_offload
     except ImportError as error:
         raise RuntimeError("GGUFにはPLaMo 3対応の llama-cpp-python が必要です。READMEを確認してください。") from error
-    if device == "GPU" and not llama_supports_gpu_offload():
+    if device == "CUDA" and not llama_supports_gpu_offload():
         raise RuntimeError("GGUFのGPU実行には対応するGPUとCUDA等の対応ビルドが必要です。CPUを選ぶかREADMEを確認してください。")
-    model = Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=-1 if device == "GPU" else 0, offload_kqv=device == "GPU", verbose=False)
+    model = Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=-1 if device == "CUDA" else 0, offload_kqv=device == "CUDA", verbose=False)
     try:
         architecture = model.metadata.get("general.architecture", "")
         if architecture != "plamo3":
@@ -198,14 +198,14 @@ def translate_gguf(path, parts, device="GPU"):
         model.close()
 
 
-def translate_safetensors(path, parts, device="GPU"):
+def translate_safetensors(path, parts, device="CUDA"):
     try:
         import torch
         from transformers import StoppingCriteriaList
         from .safetensors_loader import load_model
     except ImportError as error:
         raise RuntimeError("Safetensorsには Transformers と tokenizers が必要です。READMEを確認してください。") from error
-    if device == "GPU":
+    if device == "CUDA":
         target = model_management.get_torch_device()
         if target.type == "cpu":
             raise RuntimeError("GPUを使用できません。CPUを選ぶかComfyUIの起動設定を確認してください。")
@@ -233,11 +233,11 @@ def translate_safetensors(path, parts, device="GPU"):
         del model, tokenizer
 
 
-def translate(text, source_language, target_language, model, glossary=None, context=None, device="GPU"):
+def translate(text, source_language, target_language, model, glossary=None, context=None, device="CUDA"):
     if not text.strip():
         return ""
-    if device not in ("GPU", "CPU"):
-        raise ValueError("実行デバイスはGPUまたはCPUを選択してください。")
+    if device not in ("CUDA", "CPU"):
+        raise ValueError("device must be CUDA or CPU")
     parts = prompt_segments(text, source_language, target_language, glossary, context)
     with INFERENCE_LOCK:
         path = model_path(model)

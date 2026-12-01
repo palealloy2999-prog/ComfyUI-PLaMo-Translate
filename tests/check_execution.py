@@ -40,7 +40,7 @@ class ExecutionTests(unittest.TestCase):
         messages = []
         server = SimpleNamespace(client_id="test", last_node_id=None, sockets_metadata={}, send_sync=lambda *args: messages.append(args), queue_updated=lambda: None)
         Downstream.calls = 0
-        with patch.dict(nodes.NODE_CLASS_MAPPINGS, mappings), patch(fixtures.spec.name + ".nodes.translate", side_effect=lambda text, source, target, model, glossary, context, device="GPU": glossary + "|" + context) as infer:
+        with patch.dict(nodes.NODE_CLASS_MAPPINGS, mappings), patch(fixtures.spec.name + ".nodes.translate", side_effect=lambda text, source, target, model, glossary, context, device="CUDA": glossary + "|" + context) as infer:
             valid = asyncio.run(execution.validate_prompt("partial", prompt, ["3"]))
             self.assertTrue(valid[0], valid)
             self.assertEqual(valid[2], ["3"])

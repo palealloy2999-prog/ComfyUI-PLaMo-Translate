@@ -1,0 +1,3 @@
+transformers>=4.57.1,<6
+numba>=0.61
+safetensors>=0.4.3

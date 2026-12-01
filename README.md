@@ -109,6 +109,31 @@ Codex向けの補助スキル：[llm-backend-wheel-builder](skills/llm-backend-w
 
 </details>
 
+
+## 対応環境
+
+`comfy_api.latest` のV3ノードAPIを利用できるComfyUIが必要です。モデル形式と実行デバイスに合わせてバックエンドを導入してください。
+
+| モデル形式 | 実行デバイス | 必要な環境 |
+| --- | --- | --- |
+| GGUF | CUDA | CUDA対応NVIDIA GPU・対応ドライバー・CUDA対応の `llama-cpp-python==0.3.38` |
+| GGUF | CPU | PLaMo 3対応の `llama-cpp-python==0.3.38`。CUDA Toolkitは不要 |
+| NVFP4 | CUDA | NVFP4演算に対応するNVIDIA GPUと、対応するComfyUI・Comfy Kitchen。CPU実行不可 |
+
+AMD／Intel GPUの環境では、本ノードのGGUFを `CPU` で実行してください。GGUF用whlのビルドにPyTorchは使用しません。ビルド用CUDA ToolkitのバージョンをPyTorchのCUDA表記に揃える必要はありません。
+
+### 開発・確認環境
+
+- Windows x64 / Python **3.13.12**
+- ComfyUI **0.46.0**
+- PyTorch **2.14.1+cu130**
+- GGUFバックエンド：`llama-cpp-python==0.3.38`（CUDA対応・GPU認識を確認）
+- whlビルド環境：CUDA Toolkit **13.2** / Visual Studio 2022 Build Tools
+
+これは開発環境の構成で、上記バージョンへの固定を要求するものではありません。Python 3.10／3.11向けのモデル探索互換処理は含みますが、それらのPythonや、Linux／macOSでの実行は未検証です。上記構成でも、CPU／CUDAそれぞれの実翻訳、通常Queue、ブラウザUIのすべてを検証済みという意味ではありません。
+
+
+
 ## ライセンス
 
 ノード本体：[MIT](LICENSE)。同梱のPFN実装・語彙：[PLaMo Community License](plamo_support/LICENSE_ja)。モデルは各配布元のライセンスに従って使用してください。

@@ -1,6 +1,7 @@
 import os
 from pathlib import Path, PureWindowsPath
 import re
+import stat
 import threading
 
 import folder_paths
@@ -73,13 +74,24 @@ def model_path(identifier):
     raise ValueError("公式GGUFまたはSafetensorsモデル一式を選択してください。")
 
 
+def traversable_directory(path):
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    # Python 3.10/3.11 lack Path.is_junction(). Exclude Windows reparse
+    # points as well as symlinks before os.walk can descend into them.
+    return not (stat.S_ISLNK(info.st_mode) or
+                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def list_models():
     root = Path(folder_paths.models_dir) / "LLM"
     found = []
     if root.is_dir():
         for directory, dirs, files in os.walk(root, followlinks=False):
             # os.walk on Windows can enter junctions even with followlinks=False.
-            dirs[:] = [d for d in dirs if not (Path(directory) / d).is_junction() and not (Path(directory) / d).is_symlink()]
+            dirs[:] = [d for d in dirs if traversable_directory(Path(directory) / d)]
             folder_model = "model.safetensors.index.json" in files or ("config.json" in files and "model.safetensors" in files)
             excluded = set()
             if folder_model:

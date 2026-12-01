@@ -138,6 +138,20 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             t.model_path("escape.gguf")
 
+    def test_discovery_without_path_is_junction(self):
+        # Older pathlib has no is_junction; discovery must not call it.
+        with patch.object(Path, "is_junction", create=True, side_effect=AssertionError("unavailable on Python 3.10/3.11")):
+            self.assertEqual(t.list_models(), ["sub/model.gguf"])
+
+    def test_discovery_reparse_and_stat_failure(self):
+        path = self.root / "LLM" / "sub"
+        self.assertTrue(t.traversable_directory(path))
+        reparse = types.SimpleNamespace(st_mode=t.stat.S_IFDIR, st_file_attributes=t.stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with patch.object(Path, "lstat", return_value=reparse):
+            self.assertFalse(t.traversable_directory(path))
+        with patch.object(Path, "lstat", side_effect=OSError("unreadable")):
+            self.assertFalse(t.traversable_directory(path))
+
     @unittest.skipUnless(sys.platform == "win32", "Windows junction test")
     def test_windows_junction_escape(self):
         import _winapi
@@ -147,6 +161,7 @@ class TranslationTests(unittest.TestCase):
         link = self.root / "LLM" / "junction"
         _winapi.CreateJunction(str(outside), str(link))
         try:
+            self.assertFalse(t.traversable_directory(link))
             with self.assertRaises(ValueError):
                 t.model_path("junction/model.gguf")
             self.assertNotIn("junction/model.gguf", t.list_models())

@@ -89,16 +89,20 @@ function rememberTerminal(promptId, error = null) {
 }
 
 async function showHistory(promptId) {
-    const record = await history(promptId, true);
-    if (!record) return;
     const job = jobs.get(promptId);
     const root = app.rootGraph ?? app.graph;
+    const nodes = executionNodes(root);
+    if (!job && ![...nodes.values()].some(node => states.has(node))) return;
+    const record = await history(promptId, true);
+    if (!record) return;
     const workflow = record.prompt?.[3]?.extra_pnginfo?.workflow;
     if (job ? job.root !== root : !workflow?.id || workflow.id !== root.id) return;
+    const translations = Object.entries(record.outputs ?? {}).filter(([id, output]) =>
+        states.has(nodes.get(id)) && Array.isArray(output.translation));
+    if (!translations.length) return;
     const current = await app.graphToPrompt(root);
     checkChanges();
-    const nodes = executionNodes(root);
-    for (const [id, output] of Object.entries(record.outputs ?? {})) {
+    for (const [id, output] of translations) {
         const node = nodes.get(id);
         const state = states.get(node);
         if (!state || !Array.isArray(output.translation)) continue;
@@ -182,6 +186,19 @@ app.registerExtension({
         const display = node.addDOMWidget("translation_result", "plamo_result", result, { serialize: false });
         display.serialize = false;
         const state = { result, generation: 0, pending: null, stamp: "" };
+        const executed = node.onExecuted;
+        node.onExecuted = function (output, ...args) {
+            const returned = executed?.call(this, output, ...args);
+            // ComfyUI routes this callback to the node in the active workflow.
+            // Queue controls may already have advanced upstream seeds, so the
+            // current prompt is not a reliable comparison for this result.
+            // Manual submissions retain their stricter history checks below.
+            if (!state.pending && Array.isArray(output?.translation)) {
+                state.result.value = output.translation.join("\n");
+                this.setDirtyCanvas?.(true, true);
+            }
+            return returned;
+        };
         state.button = node.addWidget("button", "翻訳", null, () => run(node, state), { serialize: false });
         state.button.serialize = false;
         const widgets = node.widgets.filter(w => w !== display && w !== state.button);
@@ -212,6 +229,7 @@ app.registerExtension({
     },
     setup() {
         api.addEventListener("execution_success", async ({ detail }) => {
+            if (!states.size && !jobs.has(detail.prompt_id)) return;
             rememberTerminal(detail.prompt_id);
             try { await showHistory(detail.prompt_id); }
             catch (error) {

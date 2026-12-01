@@ -137,6 +137,72 @@ test("normal Queue updates correct node and ignores older prompt or workflow tab
     assert.equal(f.result.value, "new result");
 });
 
+test("success without translation nodes skips history and prompt serialization", async () => {
+    const f = await fixture();
+    f.node.onRemoved();
+    f.app.graph._nodes = [f.source];
+    let requests = 0, serializations = 0;
+    f.api.fetchApi = async () => { requests++; throw new Error("unexpected history request"); };
+    f.app.graphToPrompt = async () => { serializations++; throw new Error("unexpected prompt serialization"); };
+    await f.listeners.get("execution_success")({ detail: { prompt_id: "image-only" } });
+    assert.equal(requests, 0);
+    assert.equal(serializations, 0);
+});
+
+test("inactive workflow translation nodes do not trigger history requests", async () => {
+    const f = await fixture();
+    f.app.rootGraph = { id: "image-workflow", _nodes: [f.source] };
+    let requests = 0, serializations = 0;
+    f.api.fetchApi = async () => { requests++; throw new Error("unexpected history request"); };
+    f.app.graphToPrompt = async () => { serializations++; throw new Error("unexpected prompt serialization"); };
+    await f.listeners.get("execution_success")({ detail: { prompt_id: "image-only" } });
+    assert.equal(requests, 0);
+    assert.equal(serializations, 0);
+});
+
+test("history without translation output skips prompt serialization", async () => {
+    const f = await fixture();
+    let requests = 0;
+    f.api.fetchApi = async () => {
+        requests++;
+        return { ok: true, async json() { return { "image-only": {
+            prompt: [0, "image-only", {}, { extra_pnginfo: { workflow: { id: f.app.graph.id } } }],
+            outputs: { "3": { images: [] } },
+        } }; } };
+    };
+    let serializations = 0;
+    f.app.graphToPrompt = async () => { serializations++; throw new Error("unexpected prompt serialization"); };
+    await f.listeners.get("execution_success")({ detail: { prompt_id: "image-only" } });
+    assert.equal(requests, 1);
+    assert.equal(serializations, 0);
+});
+
+test("normal Queue displays executed output immediately after upstream seed advances", async () => {
+    const f = await fixture();
+    f.source.widgets.push({ name: "seed", value: 256 });
+    const submitted = f.output();
+    submitted["1"].inputs.seed = 256;
+    f.source.widgets.find(w => w.name === "seed").value = 257;
+    f.check();
+    f.node.onExecuted({ translation: ["updated translation", "second line"] });
+    assert.equal(f.result.value, "updated translation\nsecond line");
+    // The rest of the workflow can finish later; its history must not erase it.
+    await f.complete("normal-seeded", "updated translation\nsecond line", submitted);
+    assert.equal(f.result.value, "updated translation\nsecond line");
+});
+
+test("executed callback cannot bypass manual submission stale-result checks", async () => {
+    const f = await fixture();
+    f.result.value = "previous translation";
+    await f.button.callback();
+    const submitted = f.queued[0].prompt.output;
+    f.source.widgets[0].value = "edited input";
+    f.check();
+    f.node.onExecuted({ translation: ["stale"] });
+    await f.complete("job-1", "stale", submitted);
+    assert.equal(f.result.value, "previous translation");
+});
+
 test("failure is shown without successful output and removal disposes tracking", async () => {
     const f = await fixture();
     await f.button.callback();

@@ -22,11 +22,17 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 .\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-safetensors.txt
 ```
 
-**GGUF：**
+**GGUF（公式wheelの自動導入）**
+
+ComfyUI-Manager が `install.py` を実行するインストールでは、未導入の `llama-cpp-python` を公式のwheel一覧から取得します。git clone した場合は、ComfyUIフォルダーで次を実行します。
 
 ```powershell
-.\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-gguf.txt
+.\venv\Scripts\python.exe custom_nodes\ComfyUI-PLaMo-Translate\install.py --backend auto
 ```
+
+NVIDIA CUDAが使える環境では、PyTorchのCUDAバージョンとGPU世代から公式配布の候補を選びます。CUDAが使えない場合はCPU版を選び、ノードの実行デバイスもCPUに設定してください。`--backend cpu` または `--backend cu130` などで取得先を指定できます。既存の公式版・自前ビルド・別バージョンはすべて保持します。既存版を使用する場合は下記の対応環境を確認してください。
+
+対応wheelが見つからない場合や取得に失敗した場合はログに表示します。CPUでよければ `--backend cpu`、CUDAが必要なら下のビルド手順を使用してください。GGUFは任意のため、Manager経由の取得失敗時もNVFP4側のセットアップは続行できます。
 
 モデルを配置して、ComfyUIを再起動します。
 

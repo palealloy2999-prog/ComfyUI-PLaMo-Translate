@@ -15,6 +15,13 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 ```
 
 続いて `cd ..` でComfyUIフォルダーへ戻り、使用する形式の依存ライブラリを導入します。以下はWindowsのvenv環境の例です。Pythonのパスは環境に合わせて変更してください。
+GGUF版の方が速くて軽いですが対応するwheelが必要です。
+
+**GGUF：**
+
+```powershell
+.\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-gguf.txt
+```
 
 **NVFP4 / Safetensors：**
 
@@ -22,11 +29,6 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 .\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-safetensors.txt
 ```
 
-**GGUF：**
-
-```powershell
-.\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-gguf.txt
-```
 
 モデルを配置して、ComfyUIを再起動します。
 
@@ -48,8 +50,6 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 `モデル保持時間 (ms)`（`keep_alive`）は、翻訳終了後にモデルを保持する時間です。既定値の `0` は即解放、`30000` は30秒、`60000` は1分です。同じモデル・デバイスで再実行すると再読み込みを省略し、翻訳終了後から保持時間を数え直します。GGUF／Safetensorsの両方に適用されます。
 
 保持するのはノード全体で共有する1モデル分です。別モデル・デバイスでの実行やモデルファイルの変更時は入れ替え、翻訳エラー・中断時も解放します。保持中はVRAMまたはRAMを使用します。DynamicVRAMによる自動オフロードの対象ではないため、画像生成へすぐにVRAMを譲りたい場合は `0` を使用してください。ComfyUIが翻訳結果をキャッシュから返した場合は翻訳処理が走らず、保持時間も延長されません。
-
-GGUFのCPU実モデルでは、短文2件の翻訳・同一モデルの再利用・保持期限後の参照解放を確認しています。CUDA／Safetensorsの実モデルでの保持・解放量は未計測です。
 
 必要に応じてSTRINGノードから `context` に文脈、`glossary` に用語集を接続します。用語集は1行に `原語,訳語` で入力します。
 

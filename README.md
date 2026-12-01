@@ -49,7 +49,7 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 会議,meeting
 ```
 
-## 追加情報：GGUF用whlのビルド
+## whlのビルド(必要な場合のみ)
 
 GGUF用の `llama-cpp-python==0.3.38` の対応whlがない場合に使用します。NVFP4では不要です。
 
@@ -66,27 +66,41 @@ set "PLAMO_PYTHON=%CD%\venv\Scripts\python.exe"
 set "CMAKE_BUILD_PARALLEL_LEVEL=8"
 ```
 
-CPU版：
+### CUDA版（NVIDIA GPUを使用する場合）
 
-```bat
-set "CMAKE_ARGS=-DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF"
-"%PLAMO_PYTHON%" -m pip wheel --no-deps --no-cache-dir --no-binary llama-cpp-python --wheel-dir custom_nodes\ComfyUI-PLaMo-Translate\wheelhouse\cpu llama-cpp-python==0.3.38
-```
+Windows x64環境で、CUDA対応のNVIDIA GPUを使ってGGUFを実行する方向けです。GPUに対応するNVIDIAドライバーとCUDA Toolkitが必要です。ComfyUIの実行デバイスは `CUDA` を選択します。
 
-CUDA版（`120` はRTX 5070 Tiの例です。他のGPUでは対応する値へ変更します）：
+`120` はRTX 5070 Tiの例です。使用するGPUのcompute capabilityと、CUDA Toolkitが対応するアーキテクチャに合わせて変更してください。
 
 ```bat
 set "CMAKE_ARGS=-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=120 -DLLAMA_CURL=OFF"
 "%PLAMO_PYTHON%" -m pip wheel --no-deps --no-cache-dir --no-binary llama-cpp-python --wheel-dir custom_nodes\ComfyUI-PLaMo-Translate\wheelhouse\cuda llama-cpp-python==0.3.38
 ```
 
-ComfyUIを終了し、生成したwhlをインストールします。下はCUDA版の例です。CPU版では `cuda` を `cpu` に変更し、ファイル名は生成物に合わせてください。
+ComfyUIを終了し、生成したwhlをインストールします。ファイル名は生成物に合わせてください。
 
 ```bat
 "%PLAMO_PYTHON%" -m pip install --no-deps --force-reinstall custom_nodes\ComfyUI-PLaMo-Translate\wheelhouse\cuda\llama_cpp_python-0.3.38-py3-none-win_amd64.whl
 ```
 
-インストール後、ComfyUIを再起動します。
+### CPU版（CUDAを使用しない場合）
+
+Windows x64環境で、CUDA対応のNVIDIA GPUがない方や、GPUを使わずGGUFを実行したい方向けです。AMD／Intel GPUを使用している場合も、この手順ではCPUで実行します。CUDA Toolkitは不要ですが、Visual Studio 2022 Build ToolsとCMakeは必要です。
+
+```bat
+set "CMAKE_ARGS=-DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF"
+"%PLAMO_PYTHON%" -m pip wheel --no-deps --no-cache-dir --no-binary llama-cpp-python --wheel-dir custom_nodes\ComfyUI-PLaMo-Translate\wheelhouse\cpu llama-cpp-python==0.3.38
+```
+
+ComfyUIを終了し、生成したwhlをインストールします。ファイル名は生成物に合わせてください。
+
+```bat
+"%PLAMO_PYTHON%" -m pip install --no-deps --force-reinstall custom_nodes\ComfyUI-PLaMo-Translate\wheelhouse\cpu\llama_cpp_python-0.3.38-py3-none-win_amd64.whl
+```
+
+CPU版を使用する場合は、ノードの実行デバイスを `CPU` に変更してください。CPU版のインストールで既存のCUDA版は置き換わります。
+
+どちらの版も、インストール後はComfyUIを再起動します。
 
 Codex向けの補助スキル：[llm-backend-wheel-builder](skills/llm-backend-wheel-builder/SKILL.md)
 

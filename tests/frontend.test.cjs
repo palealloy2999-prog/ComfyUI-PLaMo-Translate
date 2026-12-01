@@ -23,6 +23,7 @@ function legacyConfigure(node, data) {
         if (index >= values.length) break;
         widget.value = values[index++];
     }
+    node.onConfigure?.(data);
 }
 
 async function fixture() {
@@ -279,5 +280,45 @@ test("modern compact and named widget values are left unchanged", async () => {
     const data = { widgets_values: [...values], widgets_values_named: { model: "plamo/selected.gguf", device: "CPU" } };
     const expected = JSON.stringify(data);
     f.node.onSerialize(data);
-    assert.equal(JSON.stringify(data), expected);
+    const { properties, ...inputs } = data;
+    assert.equal(JSON.stringify(inputs), expected);
+    assert.equal(properties.palealloy_plamo_translation, "");
+});
+
+test("translation survives workflow tab reconstruction without consuming input slots", async () => {
+    let f = await fixture();
+    await f.button.callback();
+    await f.complete("job-1", "manual translation\nsecond line");
+    const expectedInputs = legacySerialize(f.node).widgets_values;
+    for (let cycle = 0; cycle < 3; cycle++) {
+        const saved = legacySerialize(f.node);
+        assert.deepEqual(saved.widgets_values, expectedInputs);
+        f.node.onRemoved();
+        f = await fixture();
+        f.extension.beforeConfigureGraph({ nodes: [saved] });
+        legacyConfigure(f.node, saved);
+        assert.equal(f.result.value, "manual translation\nsecond line");
+        assert.deepEqual(legacySerialize(f.node).widgets_values, expectedInputs);
+    }
+    f.node.onExecuted({ translation: ["new Queue result"] });
+    const updated = legacySerialize(f.node);
+    f.node.onRemoved();
+    f = await fixture();
+    legacyConfigure(f.node, updated);
+    assert.equal(f.result.value, "new Queue result");
+});
+
+test("same node IDs in different workflows retain independent translations", async () => {
+    const f = await fixture();
+    f.node.onExecuted({ translation: ["workflow A"] });
+    const savedA = legacySerialize(f.node);
+    f.node.onExecuted({ translation: ["workflow B"] });
+    const savedB = legacySerialize(f.node);
+    legacyConfigure(f.node, savedA);
+    assert.equal(f.result.value, "workflow A");
+    legacyConfigure(f.node, savedB);
+    assert.equal(f.result.value, "workflow B");
+    delete savedA.properties;
+    legacyConfigure(f.node, savedA);
+    assert.equal(f.result.value, "");
 });

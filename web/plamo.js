@@ -2,6 +2,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
 const NODE_ID = "PalealloyPLaMoTranslate";
+const RESULT_PROPERTY = "palealloy_plamo_translation";
 const states = new Map();
 const jobs = new Map();
 const terminals = new Map();
@@ -208,12 +209,23 @@ app.registerExtension({
         const serialize = node.onSerialize;
         node.onSerialize = function (data, ...args) {
             const result = serialize?.call(this, data, ...args);
+            // Workflow tabs serialize and reconstruct nodes. Keep display state
+            // in properties, never in the positional input widget values.
+            data.properties = { ...data.properties, [RESULT_PROPERTY]: state.result.value };
             const saved = data.widgets_values;
             const count = this.widgets.filter(widget => widget.serialize !== false).length;
             if (Array.isArray(saved) && saved.length > count) {
                 data.widgets_values = saved.filter((_, index) => this.widgets[index]?.serialize !== false);
             }
             return result;
+        };
+        const configure = node.onConfigure;
+        node.onConfigure = function (data, ...args) {
+            const returned = configure?.call(this, data, ...args);
+            const saved = data.properties?.[RESULT_PROPERTY];
+            state.result.value = typeof saved === "string" ? saved : "";
+            this.setDirtyCanvas?.(true, true);
+            return returned;
         };
         states.set(node, state);
         state.stamp = signature(dependencyStamp(node));

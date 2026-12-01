@@ -27,12 +27,12 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 
 モデルを配置して、ComfyUIを再起動します。
 
-## モデル
+## 対応モデル
 
 - [PLaMo 3 Translate 0.8B NVFP4](https://huggingface.co/pfnet/plamo-3-translate-0.8b-NVFP4)：対応GPU向け。CPU非対応。
 - [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF)：GPU / CPU向け。Q4_K_Mを使用できます。
 
-取得した `.safetensors` または `.gguf` を **`ComfyUI/models/LLM`** に配置します。下層フォルダーも検索します。FP8は非対応です。
+取得した `.safetensors` または `.gguf` を **`ComfyUI/models/LLM`** に配置します。下層フォルダーも検索します。
 
 ## 使い方
 

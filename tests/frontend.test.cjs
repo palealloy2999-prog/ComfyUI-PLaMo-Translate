@@ -89,6 +89,20 @@ test("manual translation submits only target and upstream; widgets preserve save
     assert.equal(f.button.disabled, false);
 });
 
+test("H3 text and reconstructed result share normal Queue and translation button paths", async () => {
+    const f = await fixture();
+    const original = '地の文 <b>[english]こんにちは</b> <b>[japanease]こんにちは</b> "秘密"';
+    const translated = 'Narrative <b>[english]Hello</b> <b>[japanease]こんにちは</b> "秘密"';
+    f.node.widgets.find(w => w.name === "text").value = original;
+    f.node.onExecuted({ translation: [translated] });
+    assert.equal(f.result.value, translated);
+    await f.button.callback();
+    assert.equal(f.queued[0].prompt.output["2"].inputs.text, original);
+    assert.equal(f.result.value, translated);
+    await f.complete("job-1", translated, f.queued[0].prompt.output);
+    assert.equal(f.result.value, translated);
+});
+
 test("upstream edit preserves previous translation and rejects late result", async () => {
     const f = await fixture();
     await f.complete("previous", "previous translation", f.output(), 50);

@@ -8,6 +8,7 @@ import threading
 import folder_paths
 from comfy import model_management
 from .model_cache import ModelCache
+from .text_segments import translation_segments
 
 
 LANGUAGES = {
@@ -199,6 +200,10 @@ def retained_model_key(path, device, keep_alive):
 
 
 def translate_gguf(path, parts, device="CUDA", keep_alive=0):
+    return translate_gguf_segments(path, [parts], device, keep_alive)[0]
+
+
+def translate_gguf_segments(path, prompts, device="CUDA", keep_alive=0):
     try:
         from llama_cpp import Llama, llama_supports_gpu_offload
     except ImportError as error:
@@ -207,24 +212,34 @@ def translate_gguf(path, parts, device="CUDA", keep_alive=0):
         raise RuntimeError("GGUFのGPU実行には対応するGPUとCUDA等の対応ビルドが必要です。CPUを選ぶかREADMEを確認してください。")
     key = retained_model_key(path, device, keep_alive)
     def load():
+        check_interrupt()
         return Llama(model_path=str(path), n_ctx=CONTEXT_LIMIT, n_gpu_layers=-1 if device == "CUDA" else 0, offload_kqv=device == "CUDA", verbose=False)
     with MODEL_CACHE.use(key, load, lambda model: model.close(), keep_alive) as model:
         architecture = model.metadata.get("general.architecture", "")
         if architecture != "plamo3":
             raise ValueError("PLaMo 3アーキテクチャのGGUFを選択してください。")
-        tokens = encode_segments(parts, lambda s, special: model.tokenize(s.encode("utf-8"), add_bos=False, special=special), model.token_bos())
         limit = min(CONTEXT_LIMIT, int(model.metadata.get(f"{architecture}.context_length", CONTEXT_LIMIT)), 32768)
-        result = model.create_completion(prompt=tokens, max_tokens=generation_budget(len(tokens), limit), temperature=0, stop=list(STOP), stopping_criteria=check_interrupt)
-        choice = result["choices"][0]
-        if choice["finish_reason"] == "length":
-            raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
-        return choice["text"]
+        results = []
+        for parts in prompts:
+            check_interrupt()
+            model.reset()
+            tokens = encode_segments(parts, lambda s, special: model.tokenize(s.encode("utf-8"), add_bos=False, special=special), model.token_bos())
+            result = model.create_completion(prompt=tokens, max_tokens=generation_budget(len(tokens), limit), temperature=0, stop=list(STOP), stopping_criteria=check_interrupt)
+            check_interrupt()
+            choice = result["choices"][0]
+            if choice["finish_reason"] == "length":
+                raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
+            results.append(choice["text"])
+        return results
 
 
 def translate_safetensors(path, parts, device="CUDA", keep_alive=0):
+    return translate_safetensors_segments(path, [parts], device, keep_alive)[0]
+
+
+def translate_safetensors_segments(path, prompts, device="CUDA", keep_alive=0):
     try:
         import torch
-        from transformers import StoppingCriteriaList
         from .safetensors_loader import load_model
     except ImportError as error:
         raise RuntimeError("Safetensorsには Transformers と tokenizers が必要です。READMEを確認してください。") from error
@@ -238,20 +253,29 @@ def translate_safetensors(path, parts, device="CUDA", keep_alive=0):
     key = retained_model_key(path, target, keep_alive)
     with MODEL_CACHE.use(key, lambda: load_model(path, device=target), lambda resource: None, keep_alive) as (model, tokenizer):
         model.to(target)
-        tokens = encode_segments(parts, lambda s, special: tokenizer.encode(s, add_special_tokens=False), tokenizer.bos_token_id)
-        limit = min(CONTEXT_LIMIT, model.config.max_position_embeddings, 32768)
-        count = generation_budget(len(tokens), limit)
-        inputs = torch.tensor([tokens], dtype=torch.long, device=model.device)
-        stop_ids = [tokenizer.convert_tokens_to_ids(token) for token in STOP]
-        if target.type == "cuda" and model.plamo_native_decode:
-            from .generation import generate
-            output = generate(model, inputs, count, stop_ids)
-        else:
-            output = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs), do_sample=False, max_new_tokens=count, eos_token_id=stop_ids, pad_token_id=tokenizer.pad_token_id, stopping_criteria=StoppingCriteriaList([check_interrupt]))
-        generated = output[0, len(tokens):].tolist()
-        if not generated or generated[-1] not in stop_ids:
-            raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
-        return tokenizer.decode(generated[:-1], skip_special_tokens=True)
+        return [complete_safetensors(model, tokenizer, parts, target) for parts in prompts]
+
+
+def complete_safetensors(model, tokenizer, parts, target):
+    import torch
+    from transformers import StoppingCriteriaList
+
+    check_interrupt()
+    tokens = encode_segments(parts, lambda s, special: tokenizer.encode(s, add_special_tokens=False), tokenizer.bos_token_id)
+    limit = min(CONTEXT_LIMIT, model.config.max_position_embeddings, 32768)
+    count = generation_budget(len(tokens), limit)
+    inputs = torch.tensor([tokens], dtype=torch.long, device=model.device)
+    stop_ids = [tokenizer.convert_tokens_to_ids(token) for token in STOP]
+    if target.type == "cuda" and model.plamo_native_decode:
+        from .generation import generate
+        output = generate(model, inputs, count, stop_ids)
+    else:
+        output = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs), do_sample=False, max_new_tokens=count, eos_token_id=stop_ids, pad_token_id=tokenizer.pad_token_id, stopping_criteria=StoppingCriteriaList([check_interrupt]))
+    check_interrupt()
+    generated = output[0, len(tokens):].tolist()
+    if not generated or generated[-1] not in stop_ids:
+        raise RuntimeError("訳文が出力上限で打ち切られました。原文を分割してください。")
+    return tokenizer.decode(generated[:-1], skip_special_tokens=True)
 
 
 def translate(text, source_language, target_language, model, glossary=None, context=None, device="CUDA", keep_alive=0):
@@ -261,13 +285,24 @@ def translate(text, source_language, target_language, model, glossary=None, cont
         return ""
     if device not in ("CUDA", "CPU"):
         raise ValueError("device must be CUDA or CPU")
-    parts = prompt_segments(text, source_language, target_language, glossary, context)
+    segments = translation_segments(text, source_language, target_language, LANGUAGES)
+    if segments is None:
+        prompts = [prompt_segments(text, source_language, target_language, glossary, context)]
+    else:
+        prompts = [prompt_segments(segment.text, segment.source, segment.target, glossary, context) for segment in segments if segment.target is not None]
+        if not prompts:
+            return text
     with INFERENCE_LOCK:
         try:
             path = model_path(model)
             if path.is_file() and path.suffix.lower() == ".gguf":
-                return translate_gguf(path, parts, device, keep_alive)
-            return translate_safetensors(path, parts, device, keep_alive)
+                results = translate_gguf_segments(path, prompts, device, keep_alive)
+            else:
+                results = translate_safetensors_segments(path, prompts, device, keep_alive)
+            if segments is None:
+                return results[0]
+            translated = iter(results)
+            return "".join(next(translated).strip() if segment.target is not None else segment.text for segment in segments)
         except BaseException:
             MODEL_CACHE.clear()
             raise

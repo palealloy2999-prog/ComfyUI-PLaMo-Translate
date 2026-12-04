@@ -324,6 +324,7 @@ class TranslationTests(unittest.TestCase):
         instance = types.SimpleNamespace(metadata={"general.architecture": "plamo3", "plamo3.context_length": 8192}, tokenize=lambda data, **kw: list(data), token_bos=lambda: 1)
         from unittest.mock import Mock
         instance.close = Mock()
+        instance.reset = Mock()
         instance.create_completion = Mock(return_value={"choices": [{"text": "translated", "finish_reason": "stop"}]})
         factory = Mock(return_value=instance)
         module = types.SimpleNamespace(Llama=factory, llama_supports_gpu_offload=lambda: True)

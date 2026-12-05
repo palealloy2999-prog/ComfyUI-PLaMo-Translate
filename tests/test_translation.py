@@ -62,7 +62,7 @@ class TranslationTests(unittest.TestCase):
 
     def test_v3_discovery_and_contract(self):
         extension = asyncio.run(package.comfy_entrypoint())
-        self.assertEqual(asyncio.run(extension.get_node_list()), [node, package.PLaMoGlossaryFile])
+        self.assertEqual(asyncio.run(extension.get_node_list()), [node, package.PLaMoGlossaryFile, package.PLaMoGlossaryEditor])
         node.VALIDATE_CLASS()
         schema = node.define_schema()
         self.assertTrue(schema.is_output_node)

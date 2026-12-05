@@ -1,5 +1,5 @@
 from comfy_api.latest import io
-from .translation import LANGUAGE_OPTIONS, list_models, model_fingerprint, translate
+from .translation import LANGUAGE_OPTIONS, list_models, model_fingerprint, parse_glossary, translate
 from .glossary import ENCODINGS, glossary_fingerprint, list_glossaries, read_glossary
 
 
@@ -54,3 +54,26 @@ class PLaMoGlossaryFile(io.ComfyNode):
     @classmethod
     def execute(cls, file_path, encoding="Auto", skip_header=False):
         return io.NodeOutput(read_glossary(file_path, encoding, skip_header))
+
+
+class PLaMoGlossaryEditor(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="PalealloyPLaMoGlossaryEditor", display_name="PLaMo Glossary Editor", category="text/translation",
+            inputs=[
+                io.Combo.Input("file_path", display_name="用語集ファイル", options=[""] + list_glossaries(), default=""),
+                io.Combo.Input("encoding", display_name="読込文字コード", options=["Auto"] + list(ENCODINGS), default="Auto"),
+                io.String.Input("filename", display_name="保存ファイル名", default="glossary.csv", dynamic_prompts=False),
+                io.String.Input("text", display_name="編集中の用語集", default="", multiline=True, dynamic_prompts=False),
+            ], outputs=[io.String.Output("glossary")],
+        )
+
+    @classmethod
+    def validate_inputs(cls, file_path):
+        # The selected file may have been deleted after loading; output uses text only.
+        return True
+
+    @classmethod
+    def execute(cls, text, file_path="", encoding="Auto", filename="glossary.csv"):
+        return io.NodeOutput("\n".join(f"{source},{target}" for source, target in parse_glossary(text)))

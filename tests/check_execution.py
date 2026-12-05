@@ -32,6 +32,25 @@ class ExecutionTests(unittest.TestCase):
     setUp = fixtures.TranslationTests.setUp
     tearDown = fixtures.TranslationTests.tearDown
 
+    def test_editor_queue_uses_current_text_even_if_selected_file_is_missing(self):
+        editor = fixtures.package.PLaMoGlossaryEditor
+        prompt = {
+            "1": {"class_type": "PalealloyPLaMoGlossaryEditor", "inputs": {"file_path": "deleted.csv", "encoding": "Auto", "filename": "draft", "text": "入力,one,two,three,four,five,six,"}},
+            "3": {"class_type": "PalealloyPLaMoTranslate", "inputs": {"source_language": "Auto", "text": "入力", "target_language": "英語 (en)", "model": "sub/model.gguf", "device": "CPU", "glossary": ["1", 0]}},
+        }
+        mappings = {"PalealloyPLaMoGlossaryEditor": editor, "PalealloyPLaMoTranslate": fixtures.node}
+        server = SimpleNamespace(client_id="test", last_node_id=None, sockets_metadata={}, send_sync=lambda *args: None, queue_updated=lambda: None)
+        with patch.dict(nodes.NODE_CLASS_MAPPINGS, mappings), patch(fixtures.spec.name + ".nodes.translate", return_value="Translation") as infer:
+            runner = execution.PromptExecutor(server, cache_type=execution.CacheType.CLASSIC, cache_args={"ram": 0, "ram_inactive": 0, "lru": 0})
+            for text in ("入力,one,two,three,four,five,six,", "入力,new unsaved text"):
+                prompt["1"]["inputs"]["text"] = text
+                valid = asyncio.run(execution.validate_prompt("editor", prompt, ["3"]))
+                self.assertTrue(valid[0], valid)
+                runner.execute(copy.deepcopy(prompt), "editor", {"client_id": "test"}, valid[2])
+                self.assertTrue(runner.success, runner.status_messages)
+                self.assertEqual(infer.call_args.args[4], text)
+            self.assertEqual(infer.call_count, 2)
+
     def test_glossary_file_reaches_translation_and_reloads_after_external_edits(self):
         glossary = fixtures.package.PLaMoGlossaryFile
         input_dir = self.root / "input"

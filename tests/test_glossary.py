@@ -35,7 +35,7 @@ class GlossaryTests(unittest.TestCase):
 
     def test_registration_and_workflow_contract(self):
         extension = asyncio.run(fixtures.package.comfy_entrypoint())
-        self.assertEqual(asyncio.run(extension.get_node_list()), [fixtures.node, node])
+        self.assertEqual(asyncio.run(extension.get_node_list()), [fixtures.node, node, fixtures.package.PLaMoGlossaryEditor])
         node.VALIDATE_CLASS()
         schema = node.define_schema()
         self.assertEqual(schema.node_id, "PalealloyPLaMoGlossaryFile")

@@ -106,6 +106,23 @@ class TranslationTests(unittest.TestCase):
         self.assertNotIn("glossary", explicit)
         self.assertNotIn("context", explicit)
 
+    def test_glossary_line_and_block_comments(self):
+        value = "\t// ignored,wrong /*\r\n # ignored,wrong /*\r\n/* disabled,wrong\r\nmore,wrong */\r\n入力,one,/* inline */two,\r\n/*before*/次,next/*after*/\r\n/**/ # disabled,wrong\r\nurl,https://example.test/#part\r\n"
+        expected = [("入力", "one,two"), ("次", "next"), ("url", "https://example.test/#part")]
+        self.assertEqual(t.parse_glossary(value), expected)
+        parts = t.prompt_segments("原文", "Auto", "en", value)
+        for original, translated in expected:
+            self.assertIn((False, original), parts)
+            self.assertIn((False, translated), parts)
+        self.assertNotIn((False, "wrong"), parts)
+        self.assertEqual(t.parse_glossary("/*key,wrong*/valid,right\n/**/other,next"), [("valid", "right"), ("other", "next")])
+
+    def test_glossary_comments_preserve_line_boundaries_and_ignore_unclosed_block(self):
+        self.assertEqual(t.parse_glossary("key,one/* comment\nends */two,three"), [("key", "one"), ("two", "three")])
+        self.assertEqual(t.parse_glossary("valid,right\n/* draft,wrong\nmore,wrong"), [("valid", "right")])
+        parts = t.prompt_segments("原文", "Auto", "en", "//a,b\n#c,d\n/*e,f\ng,h*/")
+        self.assertNotIn((True, "<|plamo:tag|>glossary"), parts)
+
     def test_translation_glossary_trims_trailing_commas_and_skips_untranslated_lines(self):
         glossary = "未対応,\n未対応\n入力,one,two,three,four,five,six,\n次の入力,next,,, \t\n入力,\n入力\n空欄, , , \t"
         parts = t.prompt_segments("原文", "Auto", "en", glossary)

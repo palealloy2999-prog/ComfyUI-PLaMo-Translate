@@ -35,7 +35,7 @@ class ExecutionTests(unittest.TestCase):
     def test_all_glossary_sources_reach_real_translation_preparation_with_untranslated_lines(self):
         root = self.root / "glossary"
         root.mkdir()
-        raw = "未対応,\n未対応\n,orphan\n入力,one,two,three,four,five,six,\n入力,\n入力,duplicate"
+        raw = "// ignored,wrong\n # ignored,wrong\n/* ignored,wrong\nmore,wrong */\n未対応,\n未対応\n,orphan\n入力,one,two,three,four,five,six,/* comment */\n入力,\n入力,duplicate"
         (root / "terms.csv").write_text(raw, encoding="utf-8")
         mappings = {"PalealloyPLaMoGlossaryFile": fixtures.package.PLaMoGlossaryFile,
                     "PalealloyPLaMoGlossaryEditor": fixtures.package.PLaMoGlossaryEditor,

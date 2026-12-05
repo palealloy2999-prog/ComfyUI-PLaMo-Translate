@@ -136,9 +136,35 @@ def model_fingerprint(identifier):
     return [(str(p), p.stat().st_size, p.stat().st_mtime_ns, p.stat().st_ctime_ns) for p in paths]
 
 
+def glossary_lines(value):
+    in_comment = False
+    for line in value.splitlines():
+        if not in_comment and line.lstrip().startswith(("//", "#")):
+            continue
+        pieces, position = [], 0
+        while position < len(line):
+            if in_comment:
+                end = line.find("*/", position)
+                if end < 0:
+                    break
+                position = end + 2
+                in_comment = False
+            else:
+                start = line.find("/*", position)
+                if start < 0:
+                    pieces.append(line[position:])
+                    break
+                pieces.append(line[position:start])
+                position = start + 2
+                in_comment = True
+        cleaned = "".join(pieces)
+        if not cleaned.lstrip().startswith(("//", "#")):
+            yield cleaned
+
+
 def parse_glossary(value):
     terms, seen = [], set()
-    for line in (value or "").splitlines():
+    for line in glossary_lines(value or ""):
         if not line.strip():
             continue
         source, separator, target = line.partition(",")

@@ -64,6 +64,9 @@ PLaMo Translate本体では、推論へ渡す際に訳語の末尾のカンマ�
 
 ### CSV / TXTから用語集を読む
 
+**PLaMo Glossary Filer** は、用語集ファイルの選択、読み込みを行う補助ノードです。
+<img width="248" height="149" alt="image" src="https://github.com/user-attachments/assets/72beac98-159f-4865-9b2f-b3c25216571a" />
+
 1. このカスタムノード内の `glossary/` フォルダーにCSV／TXTを置きます。例：`ComfyUI-PLaMo-Translate/glossary/glossary.csv`。
 2. `text/translation` → **PLaMo Glossary File** を追加し、`用語集ファイル` のプルダウンで選択します。下層フォルダーも検索します。
 3. 出力 `glossary` を **PLaMo Translate** の `glossary` に接続し、通常Queueまたは **翻訳** ボタンで実行します。
@@ -85,7 +88,8 @@ PLaMo Translate本体では、推論へ渡す際に訳語の末尾のカンマ�
 
 ### 用語集を編集・保存する
 
-**PLaMo Glossary Editor** は、用語集ファイルの選択、読み込み、編集、保存を行う別ノードです。
+**PLaMo Glossary Editor** は、用語集ファイルの選択、読み込み、編集、保存を行う補助ノードです。。
+<img width="323" height="329" alt="image" src="https://github.com/user-attachments/assets/537545b8-cc3d-4a4b-8c5e-8806994ceff4" />
 
 1. プルダウンでファイルと読込文字コードを選び、**読み込み** を押すと、本文と保存ファイル名を表示します。ファイルを選ぶだけでは編集内容は変わりません。
 2. テキスト欄を編集します。`glossary` 出力は、保存前でも**現在編集中の内容**を使います。Queue実行でファイルを読み直したり、保存したりはしません。

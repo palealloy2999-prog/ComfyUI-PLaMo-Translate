@@ -1,5 +1,5 @@
 from comfy_api.latest import io
-from .translation import LANGUAGE_OPTIONS, list_models, model_fingerprint, parse_glossary, translate
+from .translation import LANGUAGE_OPTIONS, list_models, model_fingerprint, translate
 from .glossary import ENCODINGS, glossary_fingerprint, list_glossaries, read_glossary
 
 
@@ -76,4 +76,4 @@ class PLaMoGlossaryEditor(io.ComfyNode):
 
     @classmethod
     def execute(cls, text, file_path="", encoding="Auto", filename="glossary.csv"):
-        return io.NodeOutput("\n".join(f"{source},{target}" for source, target in parse_glossary(text)))
+        return io.NodeOutput(text)

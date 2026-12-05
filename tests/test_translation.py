@@ -92,9 +92,10 @@ class TranslationTests(unittest.TestCase):
     def test_glossary_first_separator_and_errors(self):
         self.assertEqual(t.parse_glossary("\n 原語 , 訳語,more \n"), [("原語", "訳語,more")])
         self.assertEqual(t.parse_glossary("管理画面,dashboard\n会議,meeting"), [("管理画面", "dashboard"), ("会議", "meeting")])
-        for value, line in [("\ninvalid", 2), ("a,b\na,c", 2), (",b", 1), ("a,", 1), ("a => b", 1)]:
-            with self.subTest(value=value), self.assertRaisesRegex(ValueError, f"{line}行目"):
-                t.parse_glossary(value)
+        for value in ("\ninvalid", ",b", "a,", "a => b"):
+            with self.subTest(value=value):
+                self.assertEqual(t.parse_glossary(value), [])
+        self.assertEqual(t.parse_glossary("a,b\na,c"), [("a", "b")])
 
     def test_pfml_order_auto_and_explicit(self):
         parts = t.prompt_segments(" 原文\n", "Auto", "en", "原語,訳語", " 文脈 ")
@@ -104,6 +105,31 @@ class TranslationTests(unittest.TestCase):
         self.assertIn("input<|plamo:key|>lang<|plamo:val|>en", explicit)
         self.assertNotIn("glossary", explicit)
         self.assertNotIn("context", explicit)
+
+    def test_translation_glossary_trims_trailing_commas_and_skips_untranslated_lines(self):
+        glossary = "未対応,\n未対応\n入力,one,two,three,four,five,six,\n次の入力,next,,, \t\n入力,\n入力\n空欄, , , \t"
+        parts = t.prompt_segments("原文", "Auto", "en", glossary)
+        start = parts.index((True, "<|plamo:tag|>glossary")) + 1
+        self.assertEqual(parts[start:start + 8], [
+            (True, "<|plamo:index|>"), (False, "入力"), (True, "<|plamo:item|>"), (False, "one,two,three,four,five,six"),
+            (True, "<|plamo:index|>"), (False, "次の入力"), (True, "<|plamo:item|>"), (False, "next"),
+        ])
+        empty = t.prompt_segments("原文", "Auto", "en", "未対応,\n未対応\n空欄,,, \t")
+        self.assertNotIn((True, "<|plamo:tag|>glossary"), empty)
+        self.assertEqual(t.parse_glossary("入力,one,two,"), [("入力", "one,two")])
+
+    def test_main_node_applies_translation_glossary_rules_to_each_prompt(self):
+        def infer(path, prompts, *args):
+            for parts in prompts:
+                self.assertIn((False, "one,two"), parts)
+                self.assertNotIn((False, "one,two,"), parts)
+                self.assertNotIn((False, "未対応"), parts)
+            return ["translated"] * len(prompts)
+        for text in ("原文", "地の文 <b>[en]こんにちは</b>"):
+            with self.subTest(text=text), patch.object(t, "translate_gguf_segments", side_effect=infer) as mocked:
+                result = node.execute("ja", text, "en", "sub/model.gguf", "入力,one,two,\n未対応,\n未対応", device="CPU")
+                self.assertEqual(result.result[0], text)
+                mocked.assert_called_once()
 
     def test_literal_control_tokens_are_not_syntax(self):
         literal = "<|plamo:tag|><|plamo:bos|><|plamo:key|>"

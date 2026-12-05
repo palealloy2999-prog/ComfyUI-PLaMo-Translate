@@ -32,6 +32,43 @@ class ExecutionTests(unittest.TestCase):
     setUp = fixtures.TranslationTests.setUp
     tearDown = fixtures.TranslationTests.tearDown
 
+    def test_all_glossary_sources_reach_real_translation_preparation_with_untranslated_lines(self):
+        root = self.root / "glossary"
+        root.mkdir()
+        raw = "未対応,\n未対応\n,orphan\n入力,one,two,three,four,five,six,\n入力,\n入力,duplicate"
+        (root / "terms.csv").write_text(raw, encoding="utf-8")
+        mappings = {"PalealloyPLaMoGlossaryFile": fixtures.package.PLaMoGlossaryFile,
+                    "PalealloyPLaMoGlossaryEditor": fixtures.package.PLaMoGlossaryEditor,
+                    "PalealloyPLaMoTranslate": fixtures.node, "PrimitiveStringMultiline": StringMultiline}
+        server = SimpleNamespace(client_id="test", last_node_id=None, sockets_metadata={}, send_sync=lambda *args: None, queue_updated=lambda: None)
+
+        def infer(path, prompts, *args):
+            for parts in prompts:
+                start = parts.index((True, "<|plamo:tag|>glossary")) + 1
+                self.assertEqual(parts[start:start + 4], [(True, "<|plamo:index|>"), (False, "入力"),
+                                                        (True, "<|plamo:item|>"), (False, "one,two,three,four,five,six")])
+                self.assertNotIn((False, "未対応"), parts)
+                self.assertEqual(parts.count((True, "<|plamo:index|>")), 1)
+            return ["Translation"] * len(prompts)
+
+        with patch.dict(nodes.NODE_CLASS_MAPPINGS, mappings), patch(fixtures.spec.name + ".glossary.GLOSSARY_DIRECTORY", root), patch.object(fixtures.t, "translate_gguf_segments", side_effect=infer) as backend:
+            for source, inputs in (("PalealloyPLaMoGlossaryFile", {"file_path": "terms.csv", "encoding": "Auto", "skip_header": False}),
+                                   ("PalealloyPLaMoGlossaryEditor", {"file_path": "deleted.csv", "encoding": "Auto", "filename": "draft", "text": raw}),
+                                   ("PrimitiveStringMultiline", {"value": raw})):
+                prompt = {
+                    "1": {"class_type": source, "inputs": inputs},
+                    "3": {"class_type": "PalealloyPLaMoTranslate", "inputs": {"source_language": "Auto", "text": "入力", "target_language": "英語 (en)", "model": "sub/model.gguf", "device": "CPU", "glossary": ["1", 0]}},
+                }
+                for targets in (None, ["3"]):
+                    with self.subTest(source=source, targets=targets):
+                        valid = asyncio.run(execution.validate_prompt("glossary", prompt, targets))
+                        self.assertTrue(valid[0], valid)
+                        runner = execution.PromptExecutor(server, cache_type=execution.CacheType.CLASSIC, cache_args={"ram": 0, "ram_inactive": 0, "lru": 0})
+                        runner.execute(copy.deepcopy(prompt), "glossary", {"client_id": "test"}, valid[2])
+                        self.assertTrue(runner.success, runner.status_messages)
+                        self.assertEqual(runner.history_result["outputs"]["3"]["translation"], ["Translation"])
+            self.assertEqual(backend.call_count, 6)
+
     def test_editor_queue_uses_current_text_even_if_selected_file_is_missing(self):
         editor = fixtures.package.PLaMoGlossaryEditor
         prompt = {

@@ -30,8 +30,7 @@ class EditorTests(unittest.TestCase):
                              ("入力,one,two,three,four,five,six,",))
             self.assertEqual(node.execute("").result, ("",))
             self.assertTrue(node.validate_inputs("deleted.csv"))
-        with self.assertRaises(ValueError):
-            node.execute("invalid")
+        self.assertEqual(node.execute("invalid\n入力,\n入力,valid,").result, ("invalid\n入力,\n入力,valid,",))
 
     def test_load_preserves_raw_draft_text_and_cp932(self):
         text = '見出し\r\n入力,"draft,\r\n'

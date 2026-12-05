@@ -45,26 +45,26 @@ class GlossaryTests(unittest.TestCase):
         self.assertEqual([value.id for value in schema.outputs], ["glossary"])
         path = self.write("辞書/用語集.csv", "管理画面,dashboard\n会議,meeting\n")
         result = node.execute(path.relative_to(self.input).as_posix())
-        self.assertEqual(result.result, ("管理画面,dashboard\n会議,meeting",))
+        self.assertEqual(result.result, ("管理画面,dashboard\n会議,meeting\n",))
         self.assertIsNone(result.ui)
 
     def test_csv_first_comma_header_and_blank_rows(self):
         self.write("terms.CSV", '\nsource,target\n 管理画面 , dashboard \n\n会議,meeting, conference\n')
-        self.assertEqual(node.execute("terms.CSV", skip_header=True).result, ("管理画面,dashboard\n会議,meeting, conference",))
+        self.assertEqual(node.execute("terms.CSV", skip_header=True).result, ("\n 管理画面 , dashboard \n\n会議,meeting, conference",))
         self.assertEqual(fixtures.t.parse_glossary(node.execute("terms.CSV").result[0])[0], ("source", "target"))
 
     def test_txt_preserves_existing_first_comma_format(self):
         self.write("terms.txt", "\r\n原語,訳語\r\n 管理画面 , dashboard \r\n会議,meeting,conference\r\n\t\r\n")
-        self.assertEqual(node.execute("terms.txt", skip_header=True).result, ("管理画面,dashboard\n会議,meeting,conference",))
+        self.assertEqual(node.execute("terms.txt", skip_header=True).result, ("\n 管理画面 , dashboard \n会議,meeting,conference\n\t",))
         self.assertEqual(fixtures.t.parse_glossary(node.execute("terms.txt").result[0])[0], ("原語", "訳語"))
 
     def test_csv_keeps_unquoted_target_commas_and_trailing_commas(self):
         original = '表情,expression,\n動作,action, gesture\n会議,meeting, conference,\n'
         path = self.write("terms.csv", original)
         result = node.execute(path.relative_to(self.input).as_posix()).result[0]
-        self.assertEqual(result, "表情,expression,\n動作,action, gesture\n会議,meeting, conference,")
+        self.assertEqual(result, original)
         self.assertEqual(fixtures.t.parse_glossary(result), [
-            ("表情", "expression,"), ("動作", "action, gesture"), ("会議", "meeting, conference,"),
+            ("表情", "expression"), ("動作", "action, gesture"), ("会議", "meeting, conference"),
         ])
         self.assertEqual(path.read_bytes(), original.encode("utf-8"))
 
@@ -75,10 +75,10 @@ class GlossaryTests(unittest.TestCase):
             with self.subTest(extension=extension):
                 path = self.write(f"terms.{extension}", original)
                 glossary = node.execute(path.relative_to(self.input).as_posix()).result[0]
-                self.assertEqual(fixtures.t.parse_glossary(glossary), [("入力", translated), ("別の入力", "別の訳文")])
+                self.assertEqual(fixtures.t.parse_glossary(glossary), [("入力", translated.rstrip(",")), ("別の入力", "別の訳文")])
                 prompt = fixtures.t.prompt_segments("入力", "ja", "en", glossary)
                 terms = prompt[prompt.index((True, "<|plamo:tag|>glossary")) + 1:]
-                self.assertEqual(terms[:4], [(True, "<|plamo:index|>"), (False, "入力"), (True, "<|plamo:item|>"), (False, translated)])
+                self.assertEqual(terms[:4], [(True, "<|plamo:index|>"), (False, "入力"), (True, "<|plamo:item|>"), (False, translated.rstrip(","))])
                 self.assertEqual(path.read_bytes(), original.encode("utf-8"))
 
     def test_quotes_are_literal_and_do_not_join_lines(self):
@@ -108,20 +108,12 @@ class GlossaryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "NUL"):
             node.execute("terms.csv")
 
-    def test_invalid_glossary_is_rejected_without_partial_output(self):
-        for text, error in [
-            ('valid,translation\nmissing-separator', "2行目"),
-            ('source,"multi\nline"', "2行目"),
-            ('source,translation\nsource,duplicate', "重複"),
-            (',target', "形式"), ('source,', "形式"), (',', "形式"),
-        ]:
+    def test_glossary_text_is_forwarded_without_parsing(self):
+        for text in ['valid,translation\nmissing-separator', 'source,"multi\nline"',
+                     'source,translation\nsource,duplicate', ',target', 'source,', ',']:
             with self.subTest(text=text):
                 self.write("terms.csv", text)
-                with self.assertRaisesRegex(ValueError, error):
-                    node.execute("terms.csv")
-        self.write("terms.txt", "source,translation\ninvalid")
-        with self.assertRaisesRegex(ValueError, "2行目"):
-            node.execute("terms.txt")
+                self.assertEqual(node.execute("terms.csv").result, (text,))
 
     def test_empty_path_and_empty_files(self):
         with patch.object(Path, "read_bytes", side_effect=AssertionError("no file selected")):
@@ -130,7 +122,7 @@ class GlossaryTests(unittest.TestCase):
         for text in ("", " \n\r\n\t"):
             for name in ("empty.txt", "empty.csv"):
                 self.write(name, text)
-                self.assertEqual(node.execute(name).result, ("",))
+                self.assertEqual(node.execute(name).result, (text,))
 
     def test_dropdown_lists_only_glossary_files_and_blocks_outside_paths(self):
         self.write("sub/日本語.csv", "会議,meeting")

@@ -138,15 +138,14 @@ def model_fingerprint(identifier):
 
 def parse_glossary(value):
     terms, seen = [], set()
-    for number, line in enumerate((value or "").splitlines(), 1):
+    for line in (value or "").splitlines():
         if not line.strip():
             continue
         source, separator, target = line.partition(",")
         source, target = source.strip(), target.strip()
-        if not separator or not source or not target:
-            raise ValueError(f"用語集の{number}行目: 原語,訳語 の形式で入力してください。")
-        if source in seen:
-            raise ValueError(f"用語集の{number}行目: 原語「{source}」が重複しています。")
+        target = target.rstrip(", \t")
+        if not separator or not source or not target or source in seen:
+            continue
         seen.add(source)
         terms.append((source, target))
     return terms

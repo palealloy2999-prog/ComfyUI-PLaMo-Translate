@@ -4,7 +4,7 @@ import hashlib
 import os
 from pathlib import Path, PureWindowsPath
 
-from .translation import check_interrupt, parse_glossary, traversable_directory
+from .translation import check_interrupt, traversable_directory
 
 
 ENCODINGS = {"UTF-8": "utf-8-sig", "CP932": "cp932", "UTF-16": "utf-16"}
@@ -89,4 +89,4 @@ def read_glossary(file_path, encoding="Auto", skip_header=False):
                 del lines[index]
                 break
         text = "\n".join(lines)
-    return "\n".join(f"{source},{target}" for source, target in parse_glossary(text))
+    return text

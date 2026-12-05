@@ -1,5 +1,6 @@
 from comfy_api.latest import io
 from .translation import LANGUAGE_OPTIONS, list_models, model_fingerprint, translate
+from .glossary import ENCODINGS, glossary_fingerprint, list_glossaries, read_glossary
 
 
 class PLaMoTranslate(io.ComfyNode):
@@ -30,3 +31,26 @@ class PLaMoTranslate(io.ComfyNode):
     def execute(cls, source_language, text, target_language, model, glossary=None, context=None, device="CUDA", keep_alive=0):
         result = translate(text, source_language, target_language, model, glossary, context, device=device, keep_alive=keep_alive)
         return io.NodeOutput(text, result, ui={"translation": [result]})
+
+
+class PLaMoGlossaryFile(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="PalealloyPLaMoGlossaryFile", display_name="PLaMo Glossary File", category="text/translation",
+            inputs=[
+                io.Combo.Input("file_path", display_name="用語集ファイル", options=[""] + list_glossaries(), default="",
+                               tooltip="このカスタムノードのglossary内のCSV/TXTを選択します。空欄は空の用語集。"),
+                io.Combo.Input("encoding", display_name="文字コード", options=["Auto"] + list(ENCODINGS), default="Auto"),
+                io.Boolean.Input("skip_header", display_name="先頭の見出し行を除外", default=False),
+            ],
+            outputs=[io.String.Output("glossary")],
+        )
+
+    @classmethod
+    def fingerprint_inputs(cls, file_path, **kwargs):
+        return glossary_fingerprint(file_path)
+
+    @classmethod
+    def execute(cls, file_path, encoding="Auto", skip_header=False):
+        return io.NodeOutput(read_glossary(file_path, encoding, skip_header))

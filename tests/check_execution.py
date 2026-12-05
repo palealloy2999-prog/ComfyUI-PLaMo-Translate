@@ -1,6 +1,8 @@
 """Optional check using the installed ComfyUI execution engine."""
 import asyncio
 import copy
+import json
+import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -29,6 +31,48 @@ class Downstream(io.ComfyNode):
 class ExecutionTests(unittest.TestCase):
     setUp = fixtures.TranslationTests.setUp
     tearDown = fixtures.TranslationTests.tearDown
+
+    def test_glossary_file_reaches_translation_and_reloads_after_external_edits(self):
+        glossary = fixtures.package.PLaMoGlossaryFile
+        input_dir = self.root / "input"
+        input_dir.mkdir()
+        path = input_dir / "元の用語集.csv"
+        path.write_text("source,target\n会議,meeting,", encoding="utf-8")
+        prompt = {
+            "1": {"class_type": "PalealloyPLaMoGlossaryFile", "inputs": {"file_path": path.name, "encoding": "Auto", "skip_header": True}},
+            "3": {"class_type": "PalealloyPLaMoTranslate", "inputs": {"source_language": "Auto", "text": "会議の予定", "target_language": "英語 (en)", "model": "sub/model.gguf", "device": "CPU", "glossary": ["1", 0]}},
+            "4": {"class_type": "PLaMoTestDownstream", "inputs": {"value": ["3", 1]}},
+        }
+        mappings = {"PalealloyPLaMoGlossaryFile": glossary, "PalealloyPLaMoTranslate": fixtures.node, "PLaMoTestDownstream": Downstream}
+        server = SimpleNamespace(client_id="test", last_node_id=None, sockets_metadata={}, send_sync=lambda *args: None, queue_updated=lambda: None)
+        downstream_values.clear()
+        node_module = fixtures.spec.name + ".nodes"
+        with patch.dict(nodes.NODE_CLASS_MAPPINGS, mappings), patch(fixtures.spec.name + ".glossary.GLOSSARY_DIRECTORY", input_dir), patch(node_module + ".translate", return_value="Translation") as infer, patch(node_module + ".read_glossary", wraps=fixtures.package.nodes.read_glossary) as read:
+            runner = execution.PromptExecutor(server, cache_type=execution.CacheType.CLASSIC, cache_args={"ram": 0, "ram_inactive": 0, "lru": 0})
+            for identifier, targets in (("normal-file", None), ("button-file", ["3"])):
+                valid = asyncio.run(execution.validate_prompt(identifier, prompt, targets))
+                self.assertTrue(valid[0], valid)
+                runner.execute(copy.deepcopy(prompt), identifier, {"client_id": "test"}, valid[2])
+                self.assertTrue(runner.success, runner.status_messages)
+                self.assertEqual(runner.history_result["outputs"]["3"]["translation"], ["Translation"])
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(infer.call_count, 1)
+            self.assertEqual(infer.call_args.args[4], "会議,meeting,")
+            original = path.stat()
+            path.write_text("source,target\n会議,session,", encoding="utf-8")
+            os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+            self.assertEqual(path.stat().st_size, original.st_size)
+            runner.execute(copy.deepcopy(prompt), "updated-file", {"client_id": "test"}, ["3"])
+            self.assertTrue(runner.success, runner.status_messages)
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(infer.call_count, 2)
+            self.assertEqual(infer.call_args.args[4], "会議,session,")
+            self.assertEqual(downstream_values, ["Translation"])
+            self.assertNotIn("1", runner.history_result["outputs"])
+            self.assertNotIn("meeting", json.dumps(prompt))
+            self.assertNotIn("session", json.dumps(prompt))
+            self.assertEqual(list(input_dir.rglob("*")), [path])
+            self.assertEqual(path.read_text(encoding="utf-8"), "source,target\n会議,session,")
 
     def test_h3_normal_and_button_partial_execution_share_translation(self):
         text = '地の文 <b>[english]こんにちは</b> <b>[japanease]こんにちは</b> "秘密"'

@@ -131,8 +131,8 @@ class ExecutionTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), "source,target\n会議,session,")
 
     def test_h3_normal_and_button_partial_execution_share_translation(self):
-        text = '地の文 <b>[english]こんにちは</b> <b>[japanease]こんにちは</b> "秘密"'
-        expected = 'Narrative <b>[english]Hello</b> <b>[japanease]こんにちは</b> "秘密"'
+        text = '地の文 <b>[english]こんにちは</b> <b>[japanese]こんにちは</b> "秘密"'
+        expected = 'Narrative <b>[english]Hello</b> <b>[japanese]こんにちは</b> "秘密"'
         prompt = {
             "3": {"class_type": "PalealloyPLaMoTranslate", "inputs": {"source_language": "日本語 (ja)", "text": text, "target_language": "英語 (en)", "model": "sub/model.gguf", "device": "CPU"}},
             "4": {"class_type": "PLaMoTestDownstream", "inputs": {"value": ["3", 1]}},

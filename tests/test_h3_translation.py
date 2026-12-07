@@ -42,7 +42,7 @@ class H3TranslationTests(unittest.TestCase):
         self.assertEqual(mocked.call_count, bool(expected_inputs))
 
     def test_required_dialogue_examples(self):
-        self.run_mock("<b>[japanease]こんにちは</b>", [], [], "<b>[japanease]こんにちは</b>")
+        self.run_mock("<b>[japanese]こんにちは</b>", [], [], "<b>[japanese]こんにちは</b>")
         self.run_mock("<b>[english]こんにちは</b>", [("こんにちは", "ja", "en")], ["Hello"], "<b>[english]Hello</b>")
         self.run_mock("<b>[english]Good morning.</b>", [], [], "<b>[english]Good morning.</b>", target="ja")
 
@@ -62,8 +62,16 @@ class H3TranslationTests(unittest.TestCase):
             with self.subTest(code=code):
                 plan = self.plan(f"<b>[ {code.upper()} ]確認Hello</b>")
                 self.assertEqual([(s.text, s.source, s.target) for s in plan if s.target], [("確認Hello", "Auto", code)])
-        for alias in ("JAPANESE", "japanease", " ja "):
-            self.assertTrue(all(s.target is None for s in self.plan(f"<b>[{alias}]こんにちは</b>")))
+        for alias in ("japanese", "JAPANESE", " ja "):
+            with self.subTest(alias=alias):
+                self.run_mock(f"<b>[{alias}]Hello</b>", [("Hello", "en", "ja")], ["こんにちは"], f"<b>[{alias}]こんにちは</b>")
+
+    def test_misspelled_japanese_label_is_unsupported(self):
+        self.assertNotIn("japanease", segments_module.LABELS)
+        self.run_mock('地の文 <b>[japanease]Hello "秘密"</b>', [("地の文", "ja", "en")], ["Narrative"],
+                      'Narrative <b>[japanease]Hello "秘密"</b>')
+        with patch.object(t, "model_path", side_effect=AssertionError("unsupported label must not invoke inference")):
+            self.assertEqual(t.translate("<b>[japanease]Hello</b>", "en", "ja", "missing"), "<b>[japanease]Hello</b>")
 
     def test_conservative_dialogue_detection_ignores_narration_source(self):
         for body, source in [("出発", "Auto"), ("こんにちは Hello", "Auto"), ("你好", "Auto"), ("123", "Auto"), ("bonjour é", "Auto"), ("おはよう。", "ja"), ("Good morning.", "en")]:

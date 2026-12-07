@@ -5,7 +5,7 @@ import re
 
 
 DIALOGUE = re.compile(r"<b>\[([^\]\r\n\x00]*)\]((?:(?!<b>|</b>).)*)</b>", re.DOTALL)
-LABELS = {"english": "en", "japanese": "ja", "japanease": "ja"}
+LABELS = {"english": "en", "japanese": "ja"}
 
 
 @dataclass(frozen=True)

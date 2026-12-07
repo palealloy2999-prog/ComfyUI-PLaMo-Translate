@@ -91,8 +91,8 @@ test("manual translation submits only target and upstream; widgets preserve save
 
 test("H3 text and reconstructed result share normal Queue and translation button paths", async () => {
     const f = await fixture();
-    const original = '地の文 <b>[english]こんにちは</b> <b>[japanease]こんにちは</b> "秘密"';
-    const translated = 'Narrative <b>[english]Hello</b> <b>[japanease]こんにちは</b> "秘密"';
+    const original = '地の文 <b>[english]こんにちは</b> <b>[japanese]こんにちは</b> "秘密"';
+    const translated = 'Narrative <b>[english]Hello</b> <b>[japanese]こんにちは</b> "秘密"';
     f.node.widgets.find(w => w.name === "text").value = original;
     f.node.onExecuted({ translation: [translated] });
     assert.equal(f.result.value, translated);

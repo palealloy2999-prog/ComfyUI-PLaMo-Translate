@@ -142,7 +142,7 @@ class TranslationTests(unittest.TestCase):
                 self.assertNotIn((False, "one,two,"), parts)
                 self.assertNotIn((False, "未対応"), parts)
             return ["translated"] * len(prompts)
-        for text in ("原文", "地の文 <b>[en]こんにちは</b>"):
+        for text in ("原文", "地の文 <d>[en]こんにちは</d>"):
             with self.subTest(text=text), patch.object(t, "translate_gguf_segments", side_effect=infer) as mocked:
                 result = node.execute("ja", text, "en", "sub/model.gguf", "入力,one,two,\n未対応,\n未対応", device="CPU")
                 self.assertEqual(result.result[0], text)

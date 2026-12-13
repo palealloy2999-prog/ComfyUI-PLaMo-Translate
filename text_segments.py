@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import re
 
 
-DIALOGUE = re.compile(r"<b>\[([^\]\r\n\x00]*)\]((?:(?!<b>|</b>).)*)</b>", re.DOTALL)
+DIALOGUE = re.compile(r"<d>\[([^\]\r\n\x00]*)\]((?:(?!<d>|</d>).)*)</d>", re.DOTALL)
 LABELS = {"english": "en", "japanese": "ja"}
 
 

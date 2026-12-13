@@ -42,57 +42,57 @@ class H3TranslationTests(unittest.TestCase):
         self.assertEqual(mocked.call_count, bool(expected_inputs))
 
     def test_required_dialogue_examples(self):
-        self.run_mock("<b>[japanese]こんにちは</b>", [], [], "<b>[japanese]こんにちは</b>")
-        self.run_mock("<b>[english]こんにちは</b>", [("こんにちは", "ja", "en")], ["Hello"], "<b>[english]Hello</b>")
-        self.run_mock("<b>[english]Good morning.</b>", [], [], "<b>[english]Good morning.</b>", target="ja")
+        self.run_mock("<d>[japanese]こんにちは</d>", [], [], "<d>[japanese]こんにちは</d>")
+        self.run_mock("<d>[english]こんにちは</d>", [("こんにちは", "ja", "en")], ["Hello"], "<d>[english]Hello</d>")
+        self.run_mock("<d>[english]Good morning.</d>", [], [], "<d>[english]Good morning.</d>", target="ja")
 
     def test_multiple_languages_and_exact_boundaries(self):
-        text = " \r\n地の文\t<b>[ ENGLISH ]\nこんにちは\t</b><b>[ Japanese ]Hello! </b>\n<b>[fr] おはよう </b>\n 終わり\r\n"
+        text = " \r\n地の文\t<d>[ ENGLISH ]\nこんにちは\t</d><d>[ Japanese ]Hello! </d>\n<d>[fr] おはよう </d>\n 終わり\r\n"
         self.run_mock(text, [("地の文", "ja", "en"), ("こんにちは", "ja", "en"), ("Hello!", "en", "ja"), ("おはよう", "ja", "fr"), ("終わり", "ja", "en")],
                       [" Narrative ", "Hello", "こんにちは！", "Bonjour", "End"],
-                      " \r\nNarrative\t<b>[ ENGLISH ]\nHello\t</b><b>[ Japanese ]こんにちは！ </b>\n<b>[fr] Bonjour </b>\n End\r\n")
+                      " \r\nNarrative\t<d>[ ENGLISH ]\nHello\t</d><d>[ Japanese ]こんにちは！ </d>\n<d>[fr] Bonjour </d>\n End\r\n")
 
     def test_unsupported_empty_and_same_language_never_reach_inference(self):
-        text = '<b>[klingon] 翻訳しない "引用" </b>\n<b>[en] \t\r\n</b>\n<b>[ja]こんにちは。</b>\n<b>[en]Good morning.</b>'
+        text = '<d>[klingon] 翻訳しない "引用" </d>\n<d>[en] \t\r\n</d>\n<d>[ja]こんにちは。</d>\n<d>[en]Good morning.</d>'
         with patch.object(t, "model_path", side_effect=AssertionError("no inference needed")):
             self.assertEqual(t.translate(text, "en", "ja", "missing"), text)
 
     def test_all_existing_language_codes_and_alias_normalization(self):
         for code in t.LANGUAGES:
             with self.subTest(code=code):
-                plan = self.plan(f"<b>[ {code.upper()} ]確認Hello</b>")
+                plan = self.plan(f"<d>[ {code.upper()} ]確認Hello</d>")
                 self.assertEqual([(s.text, s.source, s.target) for s in plan if s.target], [("確認Hello", "Auto", code)])
         for alias in ("japanese", "JAPANESE", " ja "):
             with self.subTest(alias=alias):
-                self.run_mock(f"<b>[{alias}]Hello</b>", [("Hello", "en", "ja")], ["こんにちは"], f"<b>[{alias}]こんにちは</b>")
+                self.run_mock(f"<d>[{alias}]Hello</d>", [("Hello", "en", "ja")], ["こんにちは"], f"<d>[{alias}]こんにちは</d>")
 
     def test_misspelled_japanese_label_is_unsupported(self):
         self.assertNotIn("japanease", segments_module.LABELS)
-        self.run_mock('地の文 <b>[japanease]Hello "秘密"</b>', [("地の文", "ja", "en")], ["Narrative"],
-                      'Narrative <b>[japanease]Hello "秘密"</b>')
+        self.run_mock('地の文 <d>[japanease]Hello "秘密"</d>', [("地の文", "ja", "en")], ["Narrative"],
+                      'Narrative <d>[japanease]Hello "秘密"</d>')
         with patch.object(t, "model_path", side_effect=AssertionError("unsupported label must not invoke inference")):
-            self.assertEqual(t.translate("<b>[japanease]Hello</b>", "en", "ja", "missing"), "<b>[japanease]Hello</b>")
+            self.assertEqual(t.translate("<d>[japanease]Hello</d>", "en", "ja", "missing"), "<d>[japanease]Hello</d>")
 
     def test_conservative_dialogue_detection_ignores_narration_source(self):
         for body, source in [("出発", "Auto"), ("こんにちは Hello", "Auto"), ("你好", "Auto"), ("123", "Auto"), ("bonjour é", "Auto"), ("おはよう。", "ja"), ("Good morning.", "en")]:
             with self.subTest(body=body):
-                spans = [s for s in self.plan(f"<b>[fr]{body}</b>", source="ko") if s.target]
+                spans = [s for s in self.plan(f"<d>[fr]{body}</d>", source="ko") if s.target]
                 self.assertEqual([(s.text, s.source, s.target) for s in spans], [(body, source, "fr")])
 
     def test_plain_and_unclosed_tags_use_original_whole_input(self):
-        for text in ("  原文。\n次の文。\n", "<b>[english]こんにちは", '未完了 "こんにちは'):
+        for text in ("  原文。\n次の文。\n", "<d>[english]こんにちは", '未完了 "こんにちは'):
             self.assertIsNone(self.plan(text))
             self.run_mock(text, [(text, "ja", "en")], ["  original path output \n"], "  original path output \n")
 
     def test_quotes_in_narration_and_dialogue(self):
         self.run_mock('彼女は "発進準備完了" と告げる。', [("彼女は", "ja", "en"), ("と告げる。", "ja", "en")], ["She", "announces."], 'She "発進準備完了" announces.')
-        self.run_mock('<b>[english]これは "秘密" です。</b>', [("これは", "ja", "en"), ("です。", "ja", "en")], ["This", "is."], '<b>[english]This "秘密" is.</b>')
+        self.run_mock('<d>[english]これは "秘密" です。</d>', [("これは", "ja", "en"), ("です。", "ja", "en")], ["This", "is."], '<d>[english]This "秘密" is.</d>')
         # Quoted Japanese must not make otherwise-English dialogue ambiguous.
-        self.run_mock('<b>[english]Hello "秘密".</b>', [], [], '<b>[english]Hello "秘密".</b>')
+        self.run_mock('<d>[english]Hello "秘密".</d>', [], [], '<d>[english]Hello "秘密".</d>')
 
     def test_quotes_exact_bytes_escapes_multiline_and_whole_tag_priority(self):
         quoted = '" 一行目\r\n二行目 \\"引用\\" \\n "'
-        whole_tag = '"<b>[english]こんにちは</b>"'
+        whole_tag = '"<d>[english]こんにちは</d>"'
         text = f'開始 {quoted}\t{whole_tag}\n"two" 終了'
         self.run_mock(text, [("開始", "ja", "en"), ("終了", "ja", "en")], ["Start", "End"], f'Start {quoted}\t{whole_tag}\n"two" End')
         self.run_mock(f'{quoted}\n{whole_tag} "two"', [], [], f'{quoted}\n{whole_tag} "two"')
@@ -100,11 +100,11 @@ class H3TranslationTests(unittest.TestCase):
         self.assertEqual(segments_module.quoted_ranges('"a\\\\" tail'), [(0, 5)])
 
     def test_unmatched_quote_does_not_hide_following_dialogue(self):
-        self.run_mock('開始 "未完 <b>[english]こんにちは</b>', [('開始 "未完', "ja", "en"), ("こんにちは", "ja", "en")], ["Unclosed", "Hello"], 'Unclosed <b>[english]Hello</b>')
+        self.run_mock('開始 "未完 <d>[english]こんにちは</d>', [('開始 "未完', "ja", "en"), ("こんにちは", "ja", "en")], ["Unclosed", "Hello"], 'Unclosed <d>[english]Hello</d>')
 
     def test_quote_crossing_tag_boundary_takes_priority(self):
-        text = '<b>[english]開始 "秘密</b> 続き" 終了'
-        self.run_mock(text, [('<b>[english]開始', "ja", "en"), ("終了", "ja", "en")], ["Start", "End"], 'Start "秘密</b> 続き" End')
+        text = '<d>[english]開始 "秘密</d> 続き" 終了'
+        self.run_mock(text, [('<d>[english]開始', "ja", "en"), ("終了", "ja", "en")], ["Start", "End"], 'Start "秘密</d> 続き" End')
 
     def backend_fixture(self, backend, stack, responses):
         if backend == "gguf":
@@ -133,8 +133,8 @@ class H3TranslationTests(unittest.TestCase):
                 responses = [{"choices": [{"text": value, "finish_reason": "stop"}]} for value in outputs] if backend == "gguf" else outputs
                 load, model = self.backend_fixture(backend, stack, responses)
                 with patch.object(t, "generation_budget", wraps=t.generation_budget) as budget:
-                    result = t.translate('地の文 <b>[english]こんにちは</b> <b>[ja]The end.</b> "秘密"', "ja", "en", "sub/model.gguf", device="CPU")
-                self.assertEqual(result, 'Narrative <b>[english]Hello</b> <b>[ja]終了</b> "秘密"')
+                    result = t.translate('地の文 <d>[english]こんにちは</d> <d>[ja]The end.</d> "秘密"', "ja", "en", "sub/model.gguf", device="CPU")
+                self.assertEqual(result, 'Narrative <d>[english]Hello</d> <d>[ja]終了</d> "秘密"')
                 load.assert_called_once()
                 self.assertEqual(budget.call_count, 3)
                 self.assertEqual(len({call.args[0] for call in budget.call_args_list}), 3)
@@ -158,7 +158,7 @@ class H3TranslationTests(unittest.TestCase):
                     # Keep-alive must not retain a resource after a later error.
                     stack.enter_context(patch.object(t, "retained_model_key", return_value=(backend, "test")))
                     with self.assertRaises(type(failure)):
-                        t.translate("地の文 <b>[en]こんにちは</b>", "ja", "en", "sub/model.gguf", device="CPU", keep_alive=30000)
+                        t.translate("地の文 <d>[en]こんにちは</d>", "ja", "en", "sub/model.gguf", device="CPU", keep_alive=30000)
                     load.assert_called_once()
                     if backend == "gguf":
                         model.close.assert_called_once()
@@ -175,7 +175,7 @@ class H3TranslationTests(unittest.TestCase):
                 self.assertIs(shared_model, model)
                 return torch.cat([inputs, torch.tensor([[100, stop_ids[0]]])], dim=1)
             native = stack.enter_context(patch.object(engine, "generate", side_effect=generate))
-            self.assertEqual(t.translate("地の文 <b>[en]こんにちは</b>", "ja", "en", "sub/model.gguf"), "Narrative <b>[en]Hello</b>")
+            self.assertEqual(t.translate("地の文 <d>[en]こんにちは</d>", "ja", "en", "sub/model.gguf"), "Narrative <d>[en]Hello</d>")
             load.assert_called_once()
             self.assertEqual(native.call_count, 2)
             self.assertIsNot(native.call_args_list[0].args[1], native.call_args_list[1].args[1])

@@ -12,7 +12,8 @@ git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 ```
 
 ### 翻訳モデル・wheelのインストール 
-PLaMo 3 Translate 0.8B GGUFとお使いの環境に適したllama.cppをインストールします。
+PLaMo 3 Translate 0.8B GGUFとお使いの環境に適したwheelをインストールします。
+既にモデルを持っている場合やsheel導入済みであればスキップできます。
 ```
 cd ..
 .\venv\Scripts\python.exe custom_nodes\ComfyUI-PLaMo-Translate\setup_plamo.py

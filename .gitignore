@@ -5,3 +5,4 @@ __pycache__/
 wheelhouse/
 *.gguf
 *.safetensors
+glossary/glossary.csv

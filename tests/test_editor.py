@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestClient, TestServer
 import test_glossary as fixtures
 
 
-e = importlib.import_module(fixtures.fixtures.spec.name + ".editor")
+e = importlib.import_module(fixtures.fixtures.spec.name + ".plamo.editor")
 node = fixtures.fixtures.package.PLaMoGlossaryEditor
 
 

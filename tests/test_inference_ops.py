@@ -8,7 +8,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from test_translation import spec as package_spec
-ops = __import__(package_spec.name + ".inference_ops", fromlist=["PLaMoRMSNorm"])
+ops = __import__(package_spec.name + ".plamo.safetensors.inference_ops", fromlist=["PLaMoRMSNorm"])
 
 
 class InferenceOpsTests(unittest.TestCase):

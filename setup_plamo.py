@@ -5,11 +5,12 @@ import subprocess
 import sys
 
 if __package__:
-    from . import default_model, setup_gguf
+    from . import setup_gguf
+    from .plamo import default_model
 else:
     # Embedded Python may omit the script directory from sys.path.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import default_model
+    from plamo import default_model
     import setup_gguf
 
 

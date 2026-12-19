@@ -18,9 +18,9 @@ spec = importlib.util.spec_from_file_location("plamo_translate_test", PACKAGE / 
 package = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = package
 spec.loader.exec_module(package)
-t = sys.modules[spec.name + ".translation"]
+t = sys.modules[spec.name + ".plamo.translation"]
 node = package.PLaMoTranslate
-loader = importlib.import_module(spec.name + ".safetensors_loader")
+loader = importlib.import_module(spec.name + ".plamo.safetensors.safetensors_loader")
 
 
 def model_header(hidden=1536, heads=16, kv=1, layers=16, intermediate=6144, packed=False, tied=False):
@@ -178,7 +178,7 @@ class TranslationTests(unittest.TestCase):
 
     def test_whitespace_and_shared_execution(self):
         text = "  会議です。\n次の行\n"
-        with patch.object(sys.modules[spec.name + ".nodes"], "translate", return_value="Translation") as infer:
+        with patch.object(sys.modules[spec.name + ".plamo.nodes"], "translate", return_value="Translation") as infer:
             result = node.execute("Auto", text, "英語 (en)", "sub/model.gguf", "会議,meeting", "context")
         self.assertEqual(result.result, (text, "Translation"))
         infer.assert_called_once_with(text, "Auto", "英語 (en)", "sub/model.gguf", "会議,meeting", "context", device="CUDA", keep_alive=0)

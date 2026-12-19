@@ -1,5 +1,5 @@
 from comfy_api.latest import ComfyExtension
-from .nodes import PLaMoTranslate, PLaMoGlossaryFile, PLaMoGlossaryEditor
+from .plamo.nodes import PLaMoTranslate, PLaMoGlossaryFile, PLaMoGlossaryEditor
 
 WEB_DIRECTORY = "./web"
 
@@ -10,6 +10,6 @@ class PLaMoExtension(ComfyExtension):
 
 
 async def comfy_entrypoint():
-    from .editor import register_routes
+    from .plamo.editor import register_routes
     register_routes()
     return PLaMoExtension()

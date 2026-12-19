@@ -10,7 +10,7 @@ from unittest.mock import patch
 import test_translation as fixtures
 
 
-g = importlib.import_module(fixtures.spec.name + ".glossary")
+g = importlib.import_module(fixtures.spec.name + ".plamo.glossary")
 node = fixtures.package.PLaMoGlossaryFile
 
 

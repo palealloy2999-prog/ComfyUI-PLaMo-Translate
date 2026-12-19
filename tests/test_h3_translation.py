@@ -10,7 +10,7 @@ import test_translation as fixtures
 
 
 t = fixtures.t
-segments_module = sys.modules[fixtures.spec.name + ".text_segments"]
+segments_module = sys.modules[fixtures.spec.name + ".plamo.text_segments"]
 
 
 class H3TranslationTests(unittest.TestCase):
@@ -166,7 +166,7 @@ class H3TranslationTests(unittest.TestCase):
 
     def test_native_safetensors_decode_runs_once_per_segment_with_shared_model(self):
         import torch
-        engine = __import__(fixtures.spec.name + ".generation", fromlist=["generate"])
+        engine = __import__(fixtures.spec.name + ".plamo.safetensors.generation", fromlist=["generate"])
         with ExitStack() as stack:
             load, model = self.backend_fixture("safetensors", stack, ["Narrative", "Hello"])
             model.plamo_native_decode = True

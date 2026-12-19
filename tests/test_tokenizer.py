@@ -5,7 +5,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("plamo_tokenizer_test", ROOT / "tokenizer.py")
+spec = importlib.util.spec_from_file_location("plamo_tokenizer_test", ROOT / "plamo" / "safetensors" / "tokenizer.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

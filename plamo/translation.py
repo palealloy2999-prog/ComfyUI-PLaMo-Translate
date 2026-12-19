@@ -7,7 +7,8 @@ import threading
 import folder_paths
 from comfy import model_management
 from .model_cache import ModelCache
-from . import default_model, setup_gguf
+from .. import setup_gguf
+from . import default_model
 from .default_model import traversable_directory
 from .text_segments import translation_segments
 
@@ -70,11 +71,11 @@ def model_path(identifier):
                 raise ValueError("有効なGGUFファイルではありません。")
         return path
     if path.is_file() and path.suffix.lower() == ".safetensors":
-        from .safetensors_loader import inspect_weights
+        from .safetensors.safetensors_loader import inspect_weights
         inspect_weights(path)
         return path
     if path.is_dir():
-        from .safetensors_loader import inspect_checkpoint
+        from .safetensors.safetensors_loader import inspect_checkpoint
         inspect_checkpoint(path, root)
         return path
     raise ValueError("公式GGUFまたはSafetensorsモデル一式を選択してください。")
@@ -90,7 +91,7 @@ def list_models():
             folder_model = "model.safetensors.index.json" in files or ("config.json" in files and "model.safetensors" in files)
             excluded = set()
             if folder_model:
-                from .safetensors_loader import checkpoint_files
+                from .safetensors.safetensors_loader import checkpoint_files
                 try:
                     excluded = set(checkpoint_files(Path(directory), root))
                 except (ValueError, OSError):
@@ -117,7 +118,7 @@ def model_fingerprint(identifier):
     path = model_path(identifier)
     root = Path(folder_paths.models_dir) / "LLM"
     if path.is_dir():
-        from .safetensors_loader import checkpoint_files
+        from .safetensors.safetensors_loader import checkpoint_files
         paths = checkpoint_files(path, root)
         index = contained(root, path / "model.safetensors.index.json")
         if index.is_file():
@@ -269,7 +270,7 @@ def translate_safetensors(path, parts, device="CUDA", keep_alive=0):
 def translate_safetensors_segments(path, prompts, device="CUDA", keep_alive=0):
     try:
         import torch
-        from .safetensors_loader import load_model
+        from .safetensors.safetensors_loader import load_model
     except ImportError as error:
         raise RuntimeError("Safetensorsには Transformers と tokenizers が必要です。READMEを確認してください。") from error
     if device == "CUDA":
@@ -296,7 +297,7 @@ def complete_safetensors(model, tokenizer, parts, target):
     inputs = torch.tensor([tokens], dtype=torch.long, device=model.device)
     stop_ids = [tokenizer.convert_tokens_to_ids(token) for token in STOP]
     if target.type == "cuda" and model.plamo_native_decode:
-        from .generation import generate
+        from .safetensors.generation import generate
         output = generate(model, inputs, count, stop_ids)
     else:
         output = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs), do_sample=False, max_new_tokens=count, eos_token_id=stop_ids, pad_token_id=tokenizer.pad_token_id, stopping_criteria=StoppingCriteriaList([check_interrupt]))

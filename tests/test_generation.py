@@ -12,8 +12,8 @@ from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
 from test_translation import loader, spec
 
-engine = __import__(spec.name + ".generation", fromlist=["DecodeState"])
-integration = __import__(spec.name + ".inference_ops", fromlist=["attention_type"])
+engine = __import__(spec.name + ".plamo.safetensors.generation", fromlist=["DecodeState"])
+integration = __import__(spec.name + ".plamo.safetensors.inference_ops", fromlist=["attention_type"])
 
 
 class GenerationTests(unittest.TestCase):

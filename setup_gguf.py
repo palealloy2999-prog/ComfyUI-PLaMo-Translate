@@ -71,7 +71,7 @@ def prepare_missing_runtime(device, interrupt):
         pass
     else:
         return None
-    from . import downloads
+    from .plamo import downloads
     backend = detect_backend(cpu=device == "CPU")
     path = cached_wheel(backend, interrupt)
     if not path.exists():

@@ -6,10 +6,7 @@ from pathlib import Path
 
 import stat
 
-if __package__:
-    from . import downloads
-else:
-    import downloads
+from . import downloads
 
 
 DEFAULT = "PLaMo 3 Q4_K_M（未配置時に自動ダウンロード・573 MB）"

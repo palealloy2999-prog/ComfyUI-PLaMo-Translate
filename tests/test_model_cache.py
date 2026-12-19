@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 
-spec = importlib.util.spec_from_file_location("plamo_model_cache_test", Path(__file__).parents[1] / "model_cache.py")
+spec = importlib.util.spec_from_file_location("plamo_model_cache_test", Path(__file__).parents[1] / "plamo" / "model_cache.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 

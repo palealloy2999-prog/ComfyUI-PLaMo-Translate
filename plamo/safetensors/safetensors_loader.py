@@ -4,7 +4,7 @@ from pathlib import Path, PureWindowsPath
 import struct
 
 
-SUPPORT = Path(__file__).parent / "plamo_support"
+SUPPORT = Path(__file__).parents[2] / "plamo_support"
 SUPPORT_HASHES = {
     "modeling_plamo.py": "498ff5f52b565315325ffff29b6c5e628a55156a4df5cd2bacb48a9c8697f32b",
     "tokenization_plamo.py": "68b769d516541603857ce9d2813e48193efe41abb64c1091311b973d491724d9",
@@ -49,7 +49,7 @@ def inspect_weights(path):
 
 
 def checkpoint_files(path, root):
-    from .translation import contained
+    from ..translation import contained
     if path.is_file():
         return [contained(root, path)]
     index = contained(root, path / "model.safetensors.index.json")
@@ -143,7 +143,7 @@ def load_model(path, device=None):
     from safetensors import safe_open
     from transformers.dynamic_module_utils import get_class_from_dynamic_module
 
-    from .translation import contained
+    from ..translation import contained
     from .tokenizer import PLaMoTokenizer
     import folder_paths
 

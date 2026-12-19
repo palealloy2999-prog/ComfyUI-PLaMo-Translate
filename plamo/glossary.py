@@ -8,7 +8,7 @@ from .translation import check_interrupt, traversable_directory
 
 
 ENCODINGS = {"UTF-8": "utf-8-sig", "CP932": "cp932", "UTF-16": "utf-16"}
-GLOSSARY_DIRECTORY = Path(__file__).resolve().parent / "glossary"
+GLOSSARY_DIRECTORY = Path(__file__).resolve().parents[1] / "glossary"
 
 
 def list_glossaries():

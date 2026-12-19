@@ -6,38 +6,23 @@ PLaMo 3 Translateを使って、ComfyUI上でテキストを翻訳するComfyUI�
 
 
 ## インストール
-
-ComfyUIフォルダーで実行します。
-
-```bash
-cd custom_nodes
+```
+cd ComfyUI/custom_nodes
 git clone https://github.com/palealloy2999-prog/ComfyUI-PLaMo-Translate
 ```
 
-続いて `cd ..` でComfyUIフォルダーへ戻り、使用する形式の依存ライブラリを導入します。以下はWindowsのvenv環境の例です。Pythonのパスは環境に合わせて変更してください。
-GGUF版の方が速くて軽いですが対応するwheelが必要です。
-
-**GGUF：**
-
-```powershell
-.\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-gguf.txt
+### 翻訳モデル・wheelのインストール 
+PLaMo 3 Translate 0.8B GGUFとお使いの環境に適したllama.cppをインストールします。
 ```
-
-**NVFP4 / Safetensors：**
-
-```powershell
-.\venv\Scripts\python.exe -m pip install -r custom_nodes\ComfyUI-PLaMo-Translate\requirements-safetensors.txt
+cd ..
+.\venv\Scripts\python.exe custom_nodes\ComfyUI-PLaMo-Translate\setup_plamo.py
 ```
-
-
-モデルを配置して、ComfyUIを再起動します。
 
 ## 対応モデル
-
+手動でダウンロードする場合は ComfyUI/models/LLM に配置してください。
 - [PLaMo 3 Translate 0.8B NVFP4](https://huggingface.co/pfnet/plamo-3-translate-0.8b-NVFP4)：対応GPU向け。CPU非対応。
 - [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF)：GPU / CPU向け。Q4_K_Mを使用できます。
 
-取得した `.safetensors` または `.gguf` を **`ComfyUI/models/LLM`** に配置します。下層フォルダーも検索します。
 
 ## 使い方
 
@@ -201,7 +186,7 @@ Codex向けの補助スキル：[llm-backend-wheel-builder](skills/llm-backend-w
 
 | モデル形式 | 実行デバイス | 必要な環境 |
 | --- | --- | --- |
-| GGUF | CUDA | CUDA対応NVIDIA GPU・対応ドライバー・CUDA対応の `llama-cpp-python==0.3.38` |
+| GGUF | CUDA | CUDA対応NVIDIA GPU・対応ドライバー・CUDA対応の `llama-cpp-python`（自動選択は0.3.37、手動ビルド例は0.3.38） |
 | GGUF | CPU | PLaMo 3対応の `llama-cpp-python==0.3.38`。CUDA Toolkitは不要 |
 | NVFP4 | CUDA | NVFP4演算に対応するNVIDIA GPUと、対応するComfyUI・Comfy Kitchen。CPU実行不可 |
 

@@ -2,12 +2,13 @@ import atexit
 import os
 from pathlib import Path, PureWindowsPath
 import re
-import stat
 import threading
 
 import folder_paths
 from comfy import model_management
 from .model_cache import ModelCache
+from . import default_model, setup_gguf
+from .default_model import traversable_directory
 from .text_segments import translation_segments
 
 
@@ -79,17 +80,6 @@ def model_path(identifier):
     raise ValueError("公式GGUFまたはSafetensorsモデル一式を選択してください。")
 
 
-def traversable_directory(path):
-    try:
-        info = path.lstat()
-    except OSError:
-        return False
-    # Python 3.10/3.11 lack Path.is_junction(). Exclude Windows reparse
-    # points as well as symlinks before os.walk can descend into them.
-    return not (stat.S_ISLNK(info.st_mode) or
-                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
-
-
 def list_models():
     root = Path(folder_paths.models_dir) / "LLM"
     found = []
@@ -119,6 +109,11 @@ def list_models():
 
 
 def model_fingerprint(identifier):
+    if identifier == default_model.DEFAULT:
+        models = list_models()
+        identifier = default_model.local_name(models)
+        if identifier not in models:
+            return "Q4_K_M-missing"
     path = model_path(identifier)
     root = Path(folder_paths.models_dir) / "LLM"
     if path.is_dir():
@@ -228,13 +223,22 @@ def translate_gguf(path, parts, device="CUDA", keep_alive=0):
     return translate_gguf_segments(path, [parts], device, keep_alive)[0]
 
 
-def translate_gguf_segments(path, prompts, device="CUDA", keep_alive=0):
+def gguf_runtime(device):
     try:
         from llama_cpp import Llama, llama_supports_gpu_offload
-    except ImportError as error:
-        raise RuntimeError("GGUFにはPLaMo 3対応の llama-cpp-python が必要です。READMEを確認してください。") from error
+    except (ImportError, OSError) as error:
+        if isinstance(error, ModuleNotFoundError) and error.name == "llama_cpp":
+            message = setup_gguf.prepare_missing_runtime(device, check_interrupt)
+            if message:
+                raise RuntimeError(message) from error
+        raise RuntimeError("llama-cpp-python を読み込めません。READMEの setup_gguf.py を確認してください。") from error
     if device == "CUDA" and not llama_supports_gpu_offload():
         raise RuntimeError("GGUFのGPU実行には対応するGPUとCUDA等の対応ビルドが必要です。CPUを選ぶかREADMEを確認してください。")
+    return Llama
+
+
+def translate_gguf_segments(path, prompts, device="CUDA", keep_alive=0):
+    Llama = gguf_runtime(device)
     key = retained_model_key(path, device, keep_alive)
     def load():
         check_interrupt()
@@ -319,7 +323,16 @@ def translate(text, source_language, target_language, model, glossary=None, cont
             return text
     with INFERENCE_LOCK:
         try:
-            path = model_path(model)
+            if model == default_model.DEFAULT:
+                models = list_models()
+                identifier = default_model.local_name(models)
+                if identifier not in models:
+                    default_model.download(folder_paths.models_dir, check_interrupt)
+                path = model_path(identifier)
+                info = path.stat()
+                default_model.verify(path, info.st_size, info.st_mtime_ns, info.st_ctime_ns, check_interrupt)
+            else:
+                path = model_path(model)
             if path.is_file() and path.suffix.lower() == ".gguf":
                 results = translate_gguf_segments(path, prompts, device, keep_alive)
             else:

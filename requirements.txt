@@ -1,1 +1,2 @@
-# No mandatory backend. Choose requirements-gguf.txt or requirements-safetensors.txt.
+# For standard GGUF setup run setup_plamo.py with ComfyUI's Python.
+# For NVFP4 only, use requirements-safetensors.txt instead.

@@ -1,8 +1,10 @@
 import asyncio
+import hashlib
 import json
 import importlib.util
 from pathlib import Path
 import sys
+import stat
 import struct
 import tempfile
 import types
@@ -66,6 +68,8 @@ class TranslationTests(unittest.TestCase):
         node.VALIDATE_CLASS()
         schema = node.define_schema()
         self.assertTrue(schema.is_output_node)
+        self.assertEqual(schema.inputs[3].default, t.default_model.DEFAULT)
+        self.assertIn("sub/model.gguf", schema.inputs[3].options)
         self.assertEqual([x.id for x in schema.inputs], ["source_language", "text", "target_language", "model", "glossary", "context", "device", "keep_alive"])
         self.assertEqual(schema.inputs[-2].default, "CUDA")
         self.assertEqual(schema.inputs[-1].id, "keep_alive")
@@ -74,6 +78,96 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(len(t.LANGUAGES), 53)
         self.assertTrue(schema.inputs[-1].optional)
         self.assertTrue(schema.inputs[-3].force_input)
+
+    def test_default_download_then_reuse(self):
+        d = t.default_model
+        data = b"GGUFtest"
+        with patch.multiple(d, SIZE=len(data), SHA256=hashlib.sha256(data).hexdigest()), \
+             patch.object(d.downloads, "chunks", return_value=[data]) as fetch, \
+             patch.object(t, "gguf_runtime"), patch.object(t, "translate_gguf_segments", return_value=["ok"]):
+            self.assertEqual(t.model_fingerprint(d.DEFAULT), "Q4_K_M-missing")
+            fetch.assert_not_called()
+            self.assertEqual(t.translate("hello", "Auto", "ja", d.DEFAULT), "ok")
+            path = self.root / "LLM" / d.NAME
+            self.assertEqual(path.read_bytes(), data)
+            path.rename(self.file.parent / d.NAME)
+            self.assertEqual(t.model_fingerprint(d.DEFAULT), t.model_fingerprint("sub/" + d.NAME))
+            self.assertEqual(t.translate("hello", "Auto", "ja", d.DEFAULT), "ok")
+            fetch.assert_called_once()
+
+    def test_manual_setup_installs_once_and_reuses_nested_model(self):
+        script = importlib.import_module(spec.name + ".setup_plamo")
+        d, setup = script.default_model, script.setup_gguf
+        data = b"GGUFtest"
+        args = ["--cpu", "--models-directory", str(self.root)]
+        with patch.multiple(d, SIZE=len(data), SHA256=hashlib.sha256(data).hexdigest()), \
+             patch.object(d.downloads, "chunks", return_value=[data]) as fetch, \
+             patch.object(setup.metadata, "version", side_effect=[setup.metadata.PackageNotFoundError(), "0.3.38", "0.3.38"]), \
+             patch.object(setup.sysconfig, "get_platform", return_value="win-amd64"), \
+             patch.object(setup, "WHEELHOUSE", self.root.resolve() / "wheelhouse"), \
+             patch.object(setup.subprocess, "run") as run:
+            script.main(args)
+            path = self.file.parent / d.NAME
+            (self.root / "LLM" / d.NAME).rename(path)
+            script.main(args)
+            path.write_bytes(b"GGUFfake")
+            with self.assertRaises(ValueError):
+                script.main(args)
+            self.assertEqual(path.read_bytes(), b"GGUFfake")
+            fetch.assert_called_once()
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-1], setup.wheel_url("cpu"))
+
+    def test_default_download_failure(self):
+        d = t.default_model
+        for data in (b"GGUF", b"GGUFbad!", b"GGUFoversize"):
+            with patch.object(d, "SIZE", 8), patch.object(d.downloads, "chunks", return_value=[data]):
+                with self.assertRaises(ValueError):
+                    d.download(self.root, lambda: None)
+                self.assertEqual(list((self.root / "LLM").iterdir()), [self.file.parent])
+        with patch.object(d.downloads, "HTTPSConnection") as connection:
+            with self.assertRaises(RuntimeError):
+                list(d.downloads.chunks("https://localhost/model", 8))
+            with self.assertRaises(RuntimeError):
+                list(d.downloads.chunks("https://github.com.example.org/wheel", 8, github=True))
+            connection.assert_not_called()
+
+    def test_first_translation_prepares_both_without_installing(self):
+        d, setup = t.default_model, t.setup_gguf
+        model, wheel = b"GGUFtest", b"wheel"
+        digest = hashlib.sha256(wheel).hexdigest()
+        with patch.dict(sys.modules, {"llama_cpp": None}), \
+             patch.object(setup.metadata, "version", side_effect=setup.metadata.PackageNotFoundError), \
+             patch.object(setup.sysconfig, "get_platform", return_value="win-amd64"), \
+             patch.object(setup, "WHEELHOUSE", self.root.resolve() / "wheelhouse"), \
+             patch.dict(setup.WHEELS, cpu=(len(wheel), "0.3.38", digest)), \
+             patch.multiple(d, SIZE=len(model), SHA256=hashlib.sha256(model).hexdigest()), \
+             patch.object(d.downloads, "chunks", side_effect=[[model], [wheel]]) as fetch, \
+             patch.object(setup.subprocess, "run") as run:
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, "setup_gguf.py.*--cpu"):
+                    t.translate("hello", "Auto", "ja", d.DEFAULT, device="CPU")
+            self.assertEqual(fetch.call_count, 2)
+            run.assert_not_called()
+            path = setup.cached_wheel("cpu", lambda: None)
+            with patch.object(sys, "argv", ["setup_gguf.py", "--cpu"]):
+                setup.main()
+            self.assertEqual(run.call_args.args[0][-1], path.as_uri() + "#sha256=" + digest)
+            path.write_bytes(b"wrong")
+            with self.assertRaises(RuntimeError):
+                setup.prepare_missing_runtime("CPU", lambda: None)
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_setup_selects_official_wheels(self):
+        setup = importlib.import_module(spec.name + ".setup_gguf")
+        for cuda, backend in [(None, "cpu"), ("12.4", "cu124"), ("12.6", "cu125"),
+                              ("13.0", "cu130"), ("13.2", "cu132")]:
+            self.assertEqual(setup.select_backend(cuda), backend)
+            url = setup.wheel_url(backend)
+            self.assertTrue(url.startswith("https://github.com/abetlen/llama-cpp-python/releases/download/"))
+            self.assertRegex(url, r"win_amd64\.whl#sha256=[a-f0-9]{64}$")
+        with self.assertRaises(RuntimeError):
+            setup.select_backend("11.8")
 
     def test_empty_never_loads_model_and_preserves_text(self):
         original = " \n\t "
@@ -192,7 +286,7 @@ class TranslationTests(unittest.TestCase):
     def test_discovery_reparse_and_stat_failure(self):
         path = self.root / "LLM" / "sub"
         self.assertTrue(t.traversable_directory(path))
-        reparse = types.SimpleNamespace(st_mode=t.stat.S_IFDIR, st_file_attributes=t.stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        reparse = types.SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
         with patch.object(Path, "lstat", return_value=reparse):
             self.assertFalse(t.traversable_directory(path))
         with patch.object(Path, "lstat", side_effect=OSError("unreadable")):
@@ -395,7 +489,7 @@ class TranslationTests(unittest.TestCase):
             t.translate("hello", "Auto", "en", "sub/model.gguf", device="invalid")
 
     def test_missing_dependency_is_specific(self):
-        with patch.dict(sys.modules, {"llama_cpp": None}), self.assertRaisesRegex(RuntimeError, "llama-cpp-python"):
+        with patch.dict(sys.modules, {"llama_cpp": None}), patch.object(t.setup_gguf.metadata, "version", return_value="0.3.38"), self.assertRaisesRegex(RuntimeError, "llama-cpp-python"):
             t.translate("hello", "Auto", "en", "sub/model.gguf")
 
     def test_gguf_keep_alive_reuses_replaces_and_releases(self):

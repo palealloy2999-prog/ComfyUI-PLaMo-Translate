@@ -21,7 +21,7 @@ cd ..
 
 ## 対応モデル
 手動でダウンロードする場合は ComfyUI/models/LLM に配置してください。
-- [PLaMo 3 Translate 0.8B NVFP4](https://huggingface.co/pfnet/plamo-3-translate-0.8b-NVFP4)：対応GPU向け。CPU非対応。
+- [PLaMo 3 Translate 0.8B NVFP4](https://huggingface.co/pfnet/plamo-3-translate-0.8b-NVFP4)：RTX50xxGPU向け。CPU非対応。
 - [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF)：GPU / CPU向け。Q4_K_Mを使用できます。
 
 
